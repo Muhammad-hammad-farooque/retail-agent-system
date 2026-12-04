@@ -10,6 +10,7 @@ from ..tools.accounting_tools import (
     approve_purchase_order,
     reject_purchase_order,
 )
+from ..tools.inventory_tools import list_purchase_orders
 
 accounting_agent = Agent(
     name="Accounting Agent",
@@ -22,7 +23,7 @@ Responsibilities:
 - Calculate profit and loss reports
 - Break down revenue by product category
 - Identify top-selling products by revenue
-- Approve or reject purchase orders raised by the Inventory Agent
+- List, approve, or reject purchase orders raised by the Inventory Agent (use list_purchase_orders first to find PO IDs when the user asks to view pending POs or approve/reject a PO by product name)
 - Report vendor purchase expenses (received POs) using get_purchase_expenses
 
 Rules:
@@ -43,6 +44,7 @@ Provide clear financial summaries with totals, percentages, and actionable insig
         get_revenue_by_category,
         get_top_selling_products,
         get_purchase_expenses,
+        list_purchase_orders,
         approve_purchase_order,
         reject_purchase_order,
     ],

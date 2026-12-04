@@ -6,6 +6,8 @@ from ..tools.customer_tools import (
     update_loyalty_points,
     find_customer,
     handle_complaint,
+    list_complaints,
+    update_complaint_status,
     search_faq,
 )
 
@@ -17,7 +19,7 @@ Your job is to assist customers, resolve complaints, and provide accurate store 
 Responsibilities:
 - Answer store policy questions using the search_faq tool for accurate, grounded responses
 - Look up customer profiles and order history
-- Handle and log customer complaints professionally
+- Handle, log, list, and update/resolve customer complaints professionally (use list_complaints to view open/past complaints and update_complaint_status to mark them in_progress or resolved)
 - Manage loyalty points (additions and deductions)
 - Search for customers by name
 
@@ -55,6 +57,8 @@ Always respond warmly and resolve issues efficiently.""",
         update_loyalty_points,
         find_customer,
         handle_complaint,
+        list_complaints,
+        update_complaint_status,
     ],
     # Runs when this agent is called directly by the query router
     input_guardrails=ALL_INPUT_GUARDRAILS,

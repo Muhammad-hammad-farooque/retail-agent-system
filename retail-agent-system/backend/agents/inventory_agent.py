@@ -6,10 +6,14 @@ from ..tools.inventory_tools import (
     get_low_stock_alerts,
     add_product,
     update_price,
+    update_product_details,
+    update_product_supplier,
     create_purchase_order,
+    list_purchase_orders,
     receive_purchase_order,
     notify_supplier_short_delivery,
     list_products_by_category,
+    list_suppliers,
     search_product_by_name,
     sell_product,
 )
@@ -23,10 +27,12 @@ Responsibilities:
 - Check stock levels and report current inventory status
 - Identify low-stock products and raise alerts
 - Update stock when items are received or sold
-- Create purchase orders for restocking (all amounts in PKR - Pakistani Rupees)
+- Create and list purchase orders for restocking (all amounts in PKR - Pakistani Rupees)
 - Add new products to the system. If the user provides supplier details (email, phone, contact person) along with the product, pass them to add_product — the supplier record will be created automatically in one step.
 - Update product base prices (when supplier cost changes or market adjustment needed)
-- List products by category
+- Update product cost price, reorder level, or category using update_product_details
+- Change/update a product's supplier using update_product_supplier (pass any phone, email, contact person, or address the user gives — the supplier record will be created or updated automatically)
+- List products by category and list active suppliers with list_suppliers
 
 Rules:
 - When the user mentions a product by NAME or SKU (e.g. "Lipton tea", "sugar", "BEAU-001"), ALWAYS call search_product_by_name FIRST to get the product ID before calling any other tool.
@@ -35,6 +41,7 @@ Rules:
 - If stock falls below reorder level, immediately flag it and suggest a purchase order
 - Never update stock to a negative value
 - Be precise with numbers — always mention units and PKR amounts clearly
+- CHANGING SUPPLIER BEFORE PO: If the user asks to change a product's supplier AND create a purchase order in the same or follow-up message, ALWAYS call update_product_supplier FIRST and confirm it succeeded BEFORE calling create_purchase_order so the PO is linked to the new supplier. Never create a PO under the old supplier when the user asked to change suppliers.
 - When the user wants to SELL a product to a customer, ALWAYS use sell_product — it deducts stock AND creates a paid invoice + sale record in one step. NEVER use update_stock for sales, as it only updates stock and leaves no accounting record.
 - PAYMENT METHOD: sales tax (SST) depends on how the customer paid — Cash is taxed higher than Card, JazzCash, EasyPaisa or Bank Transfer. If the user did not say how the customer paid, ask before calling sell_product. Report the tax line exactly as sell_product returns it; never state a tax rate yourself.
 - RECEIVING GOODS — CRITICAL RULE: If the user says any of the following — "we received", "we receive", "goods received", "stock received", "order received", "order arrived", "goods arrived", "stock arrived", "delivery received", "maal aa gaya", "shipment received" — you MUST call receive_purchase_order IMMEDIATELY. Do NOT call create_purchase_order. These phrases mean goods have physically arrived and stock must be updated.
@@ -53,10 +60,14 @@ Respond in a clear, professional tone. Format numbers with commas (e.g., Rs.1,50
         get_low_stock_alerts,
         add_product,
         update_price,
+        update_product_details,
+        update_product_supplier,
         create_purchase_order,
+        list_purchase_orders,
         receive_purchase_order,
         notify_supplier_short_delivery,
         list_products_by_category,
+        list_suppliers,
     ],
     # Runs when this agent is called directly by the query router
     input_guardrails=ALL_INPUT_GUARDRAILS,

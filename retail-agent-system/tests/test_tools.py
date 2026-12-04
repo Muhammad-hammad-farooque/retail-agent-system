@@ -63,6 +63,163 @@ class TestInventoryTools:
             assert "PENDING APPROVAL" in result
             assert "Rs." in result
 
+    def test_update_product_supplier_creates_supplier_and_links_po(self, db, sample_product):
+        from backend.models.product import Product
+        from backend.models.supplier import Supplier
+        from backend.models.purchase_order import PurchaseOrder
+        from tests.conftest import TestingSessionLocal
+
+        with patch("backend.tools.inventory_tools.SessionLocal", TestingSessionLocal):
+            from backend.tools.inventory_tools import update_product_supplier, create_purchase_order
+
+            result = call_tool(
+                update_product_supplier,
+                sample_product.id,
+                "Karachi Traders",
+                None,
+                "03172489885",
+            )
+            assert "Supplier Updated Successfully" in result
+            assert "Samsung Pakistan" in result
+            assert "Karachi Traders" in result
+            assert "No email on file" in result
+
+            # Subsequent PO should link to the new supplier, not the old one
+            po_result = call_tool(create_purchase_order, sample_product.id, 1)
+            assert "Karachi Traders (linked)" in po_result
+            assert "Samsung Pakistan" not in po_result
+
+        db.expire_all()
+        updated_product = db.query(Product).filter(Product.id == sample_product.id).first()
+        assert updated_product.supplier == "Karachi Traders"
+        sup = db.query(Supplier).filter(Supplier.name == "Karachi Traders").first()
+        assert sup is not None
+        assert sup.phone == "03172489885"
+
+        # Clean up created PO and supplier
+        db.query(PurchaseOrder).filter(PurchaseOrder.product_id == sample_product.id).delete()
+        db.delete(sup)
+        db.commit()
+
+    def test_update_product_supplier_updates_existing_supplier(self, db, sample_product):
+        from backend.models.supplier import Supplier
+        from tests.conftest import TestingSessionLocal
+
+        existing = Supplier(name="Lahore Wholesale", email="old@lahore.pk", phone="03001111111")
+        db.add(existing)
+        db.commit()
+
+        try:
+            with patch("backend.tools.inventory_tools.SessionLocal", TestingSessionLocal):
+                from backend.tools.inventory_tools import update_product_supplier
+                result = call_tool(
+                    update_product_supplier,
+                    sample_product.id,
+                    "lahore wholesale",
+                    "sales@lahore.pk",
+                    "03009999999",
+                )
+                assert "Supplier Updated Successfully" in result
+                assert "Linked to existing supplier 'Lahore Wholesale'" in result
+                assert "No email on file" not in result
+
+            db.expire_all()
+            refreshed = db.query(Supplier).filter(Supplier.id == existing.id).first()
+            assert refreshed.email == "sales@lahore.pk"
+            assert refreshed.phone == "03009999999"
+        finally:
+            db.delete(db.query(Supplier).filter(Supplier.id == existing.id).first())
+            db.commit()
+
+    def test_update_product_supplier_missing_product(self, db):
+        from tests.conftest import TestingSessionLocal
+
+        with patch("backend.tools.inventory_tools.SessionLocal", TestingSessionLocal):
+            from backend.tools.inventory_tools import update_product_supplier
+            result = call_tool(update_product_supplier, 99999, "Karachi Traders")
+            assert "not found" in result.lower()
+
+    def test_list_purchase_orders_filters_by_status_and_product(self, db, sample_product):
+        from backend.models.purchase_order import PurchaseOrder, PurchaseOrderStatus
+        from tests.conftest import TestingSessionLocal
+
+        po_pending = PurchaseOrder(
+            order_number="PO-TEST-PENDING",
+            product_id=sample_product.id,
+            quantity=10,
+            unit_cost=65000.0,
+            total_cost=650000.0,
+            supplier="Samsung Pakistan",
+            status=PurchaseOrderStatus.pending,
+        )
+        po_received = PurchaseOrder(
+            order_number="PO-TEST-RECEIVED",
+            product_id=sample_product.id,
+            quantity=5,
+            unit_cost=65000.0,
+            total_cost=325000.0,
+            supplier="Samsung Pakistan",
+            status=PurchaseOrderStatus.received,
+        )
+        db.add_all([po_pending, po_received])
+        db.commit()
+
+        try:
+            with patch("backend.tools.inventory_tools.SessionLocal", TestingSessionLocal):
+                from backend.tools.inventory_tools import list_purchase_orders
+
+                open_res = call_tool(list_purchase_orders, "open", "Samsung")
+                assert "PO-TEST-PENDING" in open_res
+                assert "PO-TEST-RECEIVED" not in open_res
+                assert f"PO ID {po_pending.id}" in open_res
+
+                invalid_res = call_tool(list_purchase_orders, "bogus")
+                assert "Invalid status" in invalid_res
+        finally:
+            db.query(PurchaseOrder).filter(PurchaseOrder.order_number.in_(["PO-TEST-PENDING", "PO-TEST-RECEIVED"])).delete()
+            db.commit()
+
+    def test_list_suppliers_and_search(self, db):
+        from backend.models.supplier import Supplier
+        from tests.conftest import TestingSessionLocal
+
+        s1 = Supplier(name="Alpha Distributors", email="alpha@dist.pk", phone="03001112222", contact_person="Kamran")
+        s2 = Supplier(name="Beta Foods", email="", phone="03003334444")
+        db.add_all([s1, s2])
+        db.commit()
+
+        try:
+            with patch("backend.tools.inventory_tools.SessionLocal", TestingSessionLocal):
+                from backend.tools.inventory_tools import list_suppliers
+                res = call_tool(list_suppliers, "Alpha")
+                assert "Alpha Distributors" in res
+                assert "Beta Foods" not in res
+
+                all_res = call_tool(list_suppliers)
+                assert "Beta Foods" in all_res
+                assert "No email on file" in all_res
+        finally:
+            db.query(Supplier).filter(Supplier.name.in_(["Alpha Distributors", "Beta Foods"])).delete()
+            db.commit()
+
+    def test_update_product_details_cost_and_reorder(self, db, sample_product):
+        from backend.models.product import Product
+        from tests.conftest import TestingSessionLocal
+
+        with patch("backend.tools.inventory_tools.SessionLocal", TestingSessionLocal):
+            from backend.tools.inventory_tools import update_product_details
+            res = call_tool(update_product_details, sample_product.id, 90000.0, 12, "Home Electronics")
+            assert "Product Updated" in res
+            assert "90,000" in res
+            assert "12 units" in res
+            assert "WARNING: New cost price" in res
+
+        db.expire_all()
+        refreshed = db.query(Product).filter(Product.id == sample_product.id).first()
+        assert refreshed.cost_price == 90000.0
+        assert refreshed.reorder_level == 12
+        assert refreshed.category == "Home Electronics"
+
 
 class TestAccountingTools:
 
@@ -175,6 +332,39 @@ class TestCustomerTools:
             from backend.tools.customer_tools import find_customer
             assert "No customers found" in call_tool(find_customer, "0311-9999999")
 
+    def test_list_and_resolve_complaint(self, db, sample_customer):
+        from backend.models.complaint import Complaint, ComplaintStatus
+        from tests.conftest import TestingSessionLocal
+
+        comp = Complaint(
+            customer_id=sample_customer.id,
+            complaint="Broken kettle lid",
+            reference="COMP-TEST-99999",
+            status=ComplaintStatus.received,
+        )
+        db.add(comp)
+        db.commit()
+
+        try:
+            with patch("backend.tools.customer_tools.SessionLocal", TestingSessionLocal), \
+                 patch("backend.tools.customer_tools.send_complaint_resolution_email", return_value=True) as mock_email:
+                from backend.tools.customer_tools import list_complaints, update_complaint_status
+
+                listed = call_tool(list_complaints, "open", sample_customer.id)
+                assert "COMP-TEST-99999" in listed
+                assert "Broken kettle lid" in listed
+
+                updated = call_tool(update_complaint_status, "COMP-TEST-99999", "resolved")
+                assert "RECEIVED → RESOLVED" in updated
+                assert "Resolution email sent" in updated
+                mock_email.assert_called_once()
+
+                after_open = call_tool(list_complaints, "open", sample_customer.id)
+                assert "COMP-TEST-99999" not in after_open
+        finally:
+            db.query(Complaint).filter(Complaint.reference == "COMP-TEST-99999").delete()
+            db.commit()
+
 
 class TestMarketingTools:
 
@@ -264,3 +454,63 @@ class TestMarketingTools:
         assert "Top 2 Customers" in result
         assert "Emails Sent    : 2" in result
         assert "Status         : SUCCESS" in result
+
+    def test_list_and_cancel_promotion(self, db, sample_product):
+        from backend.models.promotion import Promotion, PromotionStatus
+        from tests.conftest import TestingSessionLocal
+
+        promo = Promotion(
+            product_id=sample_product.id,
+            discount_pct=15.0,
+            original_price=85000.0,
+            promo_price=72250.0,
+            start_date="2026-12-01",
+            end_date="2026-12-31",
+            status=PromotionStatus.active,
+        )
+        db.add(promo)
+        db.commit()
+
+        try:
+            with patch("backend.tools.marketing_tools.SessionLocal", TestingSessionLocal):
+                from backend.tools.marketing_tools import list_promotions, update_promotion_status
+
+                active_res = call_tool(list_promotions, "active", "Electronics")
+                assert f"Promo ID {promo.id}" in active_res
+                assert "Test Samsung TV" in active_res
+
+                cancel_res = call_tool(update_promotion_status, promo.id, "cancelled")
+                assert "ACTIVE → CANCELLED" in cancel_res
+
+                after_res = call_tool(list_promotions, "active", "Electronics")
+                assert f"Promo ID {promo.id}" not in after_res
+        finally:
+            db.query(Promotion).filter(Promotion.id == promo.id).delete()
+            db.commit()
+
+    def test_get_slow_moving_products_surfaces_unsold_stock(self, db, sample_product, low_stock_product):
+        from backend.models.sale import Sale
+        from tests.conftest import TestingSessionLocal
+
+        # Give low_stock_product high sales; sample_product has 0 sales
+        sale = Sale(
+            product_id=low_stock_product.id,
+            quantity_sold=50,
+            revenue=25000.0,
+            profit=10000.0,
+            category=low_stock_product.category,
+        )
+        db.add(sale)
+        db.commit()
+
+        try:
+            with patch("backend.tools.marketing_tools.SessionLocal", TestingSessionLocal):
+                from backend.tools.marketing_tools import get_slow_moving_products
+                res = call_tool(get_slow_moving_products, 30, 5)
+                assert "Slow-Moving Products" in res
+                # Unsold sample_product must rank before fast-selling low_stock_product
+                assert res.index("Test Samsung TV") < res.index("Low Stock Item")
+                assert "Sold: 0 units" in res
+        finally:
+            db.delete(sale)
+            db.commit()

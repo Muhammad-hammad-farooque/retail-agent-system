@@ -6,7 +6,7 @@ from agents import function_tool
 from ..database import SessionLocal
 from ..models.product import Product
 from ..models.sale import Sale
-from ..models.promotion import Promotion
+from ..models.promotion import Promotion, PromotionStatus
 from ..models.customer import Customer
 from ..models.notification import Notification, NotificationType
 from ..tools.email_tools import send_single_email
@@ -441,6 +441,135 @@ def generate_marketing_report() -> str:
             lines.append(f"  - {p.name}: {margin:.1f}% margin")
 
         lines.append("\nRecommendation: Focus promotions on top category and review low-margin products.")
+        return "\n".join(lines)
+    finally:
+        db.close()
+
+
+@function_tool
+def list_promotions(
+    status: str = "active",
+    category: Optional[str] = None,
+    limit: int = 25,
+) -> str:
+    """List store promotions, filtered by status ('active', 'expired', 'cancelled', or 'all') and optional product category."""
+    db = _db()
+    try:
+        query = db.query(Promotion).join(Product, Promotion.product_id == Product.id)
+        status_label = "all"
+        if status and status.strip().lower() != "all":
+            normalized = status.strip().lower()
+            try:
+                enum_status = PromotionStatus(normalized)
+            except ValueError:
+                valid = ", ".join(s.value for s in PromotionStatus) + ", all"
+                return f"Invalid status '{status}'. Use one of: {valid}."
+            query = query.filter(Promotion.status == enum_status)
+            status_label = enum_status.value
+
+        if category and category.strip():
+            query = query.filter(Product.category.ilike(f"%{category.strip()}%"))
+
+        capped = min(max(limit, 1), 50)
+        promos = query.order_by(Promotion.created_at.desc()).limit(capped).all()
+        if not promos:
+            extra = f" in category '{category}'" if category else ""
+            return f"No promotions found (status: {status_label}{extra})."
+
+        lines = [f"Promotions ({len(promos)} shown | filter: {status_label}):"]
+        for p in promos:
+            prod = p.product
+            prod_label = f"{prod.name} [{prod.sku}] ({prod.category})" if prod else f"Product #{p.product_id}"
+            lines.append(
+                f"- Promo ID {p.id} | {prod_label} | {p.discount_pct:.0f}% off "
+                f"(Rs.{p.original_price:,.0f} → Rs.{p.promo_price:,.0f}) | "
+                f"{p.start_date} to {p.end_date} | Status: {p.status.value.upper()}"
+            )
+        return "\n".join(lines)
+    finally:
+        db.close()
+
+
+@function_tool
+def update_promotion_status(promo_id: int, status: str) -> str:
+    """Update a promotion's status to 'active', 'expired', or 'cancelled'."""
+    normalized = status.strip().lower()
+    try:
+        new_status = PromotionStatus(normalized)
+    except ValueError:
+        valid = ", ".join(s.value for s in PromotionStatus)
+        return f"Invalid status '{status}'. Use one of: {valid}."
+
+    db = _db()
+    try:
+        promo = db.query(Promotion).filter(Promotion.id == promo_id).first()
+        if not promo:
+            return f"Promotion with ID {promo_id} not found."
+
+        old_status = promo.status.value
+        promo.status = new_status
+        prod_name = promo.product.name if promo.product else f"Product #{promo.product_id}"
+        db.commit()
+        return (
+            f"Promotion Updated:\n"
+            f"Promo ID : {promo.id}\n"
+            f"Product  : {prod_name}\n"
+            f"Discount : {promo.discount_pct:.0f}%\n"
+            f"Status   : {old_status.upper()} → {new_status.value.upper()}"
+        )
+    except Exception as e:
+        db.rollback()
+        return f"Failed to update promotion status: {str(e)}"
+    finally:
+        db.close()
+
+
+@function_tool
+def get_slow_moving_products(
+    days: int = 30,
+    limit: int = 10,
+    category: Optional[str] = None,
+) -> str:
+    """Find active, in-stock products with the lowest sales volume (including zero sales) over the past N days, to target for promotions."""
+    db = _db()
+    try:
+        since = datetime.now(timezone.utc) - timedelta(days=days)
+        sales_subq = (
+            db.query(
+                Sale.product_id.label("product_id"),
+                func.sum(Sale.quantity_sold).label("units_sold"),
+                func.sum(Sale.revenue).label("revenue"),
+            )
+            .filter(Sale.sale_date >= since)
+            .group_by(Sale.product_id)
+            .subquery()
+        )
+
+        units_expr = func.coalesce(sales_subq.c.units_sold, 0)
+        rev_expr = func.coalesce(sales_subq.c.revenue, 0.0)
+
+        query = (
+            db.query(Product, units_expr.label("units_sold"), rev_expr.label("revenue"))
+            .outerjoin(sales_subq, Product.id == sales_subq.c.product_id)
+            .filter(Product.is_active == True, Product.quantity > 0)
+        )
+        if category and category.strip():
+            query = query.filter(Product.category.ilike(f"%{category.strip()}%"))
+
+        capped = min(max(limit, 1), 25)
+        rows = query.order_by(units_expr.asc(), Product.quantity.desc()).limit(capped).all()
+        if not rows:
+            extra = f" in category '{category}'" if category else ""
+            return f"No active in-stock products found{extra}."
+
+        lines = [f"Slow-Moving Products (Last {days} days{' | ' + category if category else ''}):"]
+        for product, units_sold, revenue in rows:
+            margin = ((product.price - product.cost_price) / product.price * 100) if product.price > 0 else 0.0
+            lines.append(
+                f"- ID {product.id} | [{product.sku}] {product.name} ({product.category}) | "
+                f"Sold: {int(units_sold)} units (Rs.{revenue:,.0f}) | Stock: {product.quantity} | "
+                f"Price: Rs.{product.price:,.0f} (Margin: {margin:.1f}%)"
+            )
         return "\n".join(lines)
     finally:
         db.close()

@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from typing import Optional
 from agents import function_tool
 from ..database import SessionLocal
-from ..search_utils import MAX_SEARCH_RESULTS, normalize_search_text, product_search_filter
+from ..search_utils import MAX_SEARCH_RESULTS, normalize_search_text, product_search_filter, text_search_filter
 from ..tax import PAYMENT_METHODS, normalize_payment_method, sst_rate, tax_label
 from ..models.product import Product
 from ..models.supplier import Supplier
@@ -553,6 +553,88 @@ def update_price(product_id: int, new_price: float) -> str:
 
 
 @function_tool
+def update_product_supplier(
+    product_id: int,
+    supplier_name: str,
+    supplier_email: Optional[str] = None,
+    supplier_phone: Optional[str] = None,
+    supplier_contact: Optional[str] = None,
+    supplier_address: Optional[str] = None,
+) -> str:
+    """Update the supplier for an existing product.
+    Automatically links to an existing supplier record (updating any provided contact details)
+    or creates a new supplier record in the suppliers table if one does not exist."""
+    clean_name = supplier_name.strip()
+    if not clean_name:
+        return "Supplier name cannot be empty."
+
+    db = _db()
+    try:
+        product = db.query(Product).filter(Product.id == product_id).first()
+        if not product:
+            return f"Product with ID {product_id} not found."
+
+        existing = db.query(Supplier).filter(Supplier.name.ilike(clean_name)).first()
+        if existing:
+            updated_fields = []
+            if not existing.is_active:
+                existing.is_active = True
+                updated_fields.append("reactivated")
+            if supplier_email and supplier_email.strip():
+                existing.email = supplier_email.strip()
+                updated_fields.append("email")
+            if supplier_phone and supplier_phone.strip():
+                existing.phone = supplier_phone.strip()
+                updated_fields.append("phone")
+            if supplier_contact and supplier_contact.strip():
+                existing.contact_person = supplier_contact.strip()
+                updated_fields.append("contact person")
+            if supplier_address and supplier_address.strip():
+                existing.address = supplier_address.strip()
+                updated_fields.append("address")
+            canonical_name = existing.name
+            has_email = bool(existing.email and existing.email.strip())
+            if updated_fields:
+                supplier_note = f"Linked to existing supplier '{existing.name}' (updated: {', '.join(updated_fields)})."
+            else:
+                supplier_note = f"Linked to existing supplier '{existing.name}'."
+        else:
+            clean_email = (supplier_email or "").strip()
+            new_supplier = Supplier(
+                name=clean_name,
+                email=clean_email,
+                phone=supplier_phone.strip() if supplier_phone and supplier_phone.strip() else None,
+                contact_person=supplier_contact.strip() if supplier_contact and supplier_contact.strip() else None,
+                address=supplier_address.strip() if supplier_address and supplier_address.strip() else None,
+                is_active=True,
+            )
+            db.add(new_supplier)
+            canonical_name = clean_name
+            has_email = bool(clean_email)
+            supplier_note = f"New supplier '{clean_name}' added to suppliers table."
+
+        old_supplier = product.supplier or "Not specified"
+        product.supplier = canonical_name
+        db.commit()
+
+        result = (
+            f"Supplier Updated Successfully:\n"
+            f"Product      : {product.name} (SKU: {product.sku})\n"
+            f"Old Supplier : {old_supplier}\n"
+            f"New Supplier : {canonical_name}\n"
+            f"Supplier Info: {supplier_note}"
+        )
+        if not has_email:
+            result += "\nNote         : No email on file for this supplier — future purchase orders will not be emailed until a supplier email is added."
+        return result
+    except Exception as e:
+        db.rollback()
+        return f"Failed to update supplier: {str(e)}"
+    finally:
+        db.close()
+
+
+@function_tool
 def notify_supplier_short_delivery(product_id: int, po_number: str, quantity_ordered: int, quantity_received: int) -> str:
     """Send a short delivery notification email to the supplier when received quantity is less than ordered."""
     db = _db()
@@ -633,7 +715,7 @@ def list_products_by_category(category: str) -> str:
     db = _db()
     try:
         products = db.query(Product).filter(
-            Product.category == category, Product.is_active == True
+            Product.category.ilike(category.strip()), Product.is_active == True
         ).all()
         if not products:
             return f"No products found in category '{category}'."
@@ -641,5 +723,147 @@ def list_products_by_category(category: str) -> str:
         for p in products:
             lines.append(f"- [{p.sku}] {p.name} | Price: Rs.{p.price:,.0f} | Stock: {p.quantity}")
         return "\n".join(lines)
+    finally:
+        db.close()
+
+
+@function_tool
+def list_purchase_orders(
+    status: Optional[str] = None,
+    product_name: Optional[str] = None,
+    limit: int = 20,
+) -> str:
+    """List purchase orders, optionally filtered by status ('pending', 'approved', 'sent_to_vendor', 'received', 'rejected', or 'open') and/or product name. Returns PO IDs for approval, rejection, or receiving."""
+    db = _db()
+    try:
+        query = db.query(PurchaseOrder)
+        status_label = "all"
+        if status and status.strip().lower() != "all":
+            normalized = status.strip().lower().replace(" ", "_").replace("-", "_")
+            if normalized == "open":
+                query = query.filter(PurchaseOrder.status.in_([
+                    PurchaseOrderStatus.pending,
+                    PurchaseOrderStatus.approved,
+                    PurchaseOrderStatus.sent_to_vendor,
+                ]))
+                status_label = "open"
+            else:
+                try:
+                    enum_status = PurchaseOrderStatus(normalized)
+                except ValueError:
+                    valid = ", ".join(s.value for s in PurchaseOrderStatus) + ", open"
+                    return f"Invalid status '{status}'. Use one of: {valid}."
+                query = query.filter(PurchaseOrder.status == enum_status)
+                status_label = enum_status.value
+
+        if product_name and product_name.strip():
+            term = normalize_search_text(product_name)
+            query = query.join(Product, PurchaseOrder.product_id == Product.id).filter(
+                product_search_filter(Product, term)
+            )
+
+        capped = min(max(limit, 1), 50)
+        pos = query.order_by(PurchaseOrder.created_at.desc()).limit(capped).all()
+        if not pos:
+            extra = f" matching '{product_name}'" if product_name else ""
+            return f"No purchase orders found (status: {status_label}{extra})."
+
+        lines = [f"Purchase Orders ({len(pos)} shown | filter: {status_label}):"]
+        for po in pos:
+            prod = db.query(Product).filter(Product.id == po.product_id).first()
+            prod_label = f"{prod.name} [{prod.sku}]" if prod else f"Product #{po.product_id}"
+            date_str = po.created_at.strftime("%Y-%m-%d") if po.created_at else "N/A"
+            lines.append(
+                f"- PO ID {po.id} | {po.order_number} | {prod_label} | Qty: {po.quantity} | "
+                f"Total: Rs.{po.total_cost:,.0f} | Supplier: {po.supplier or 'N/A'} | "
+                f"Status: {po.status.value.upper()} | Date: {date_str}"
+            )
+        return "\n".join(lines)
+    finally:
+        db.close()
+
+
+@function_tool
+def list_suppliers(search: Optional[str] = None) -> str:
+    """List active suppliers with contact details, optionally filtered by name, email, or contact person."""
+    db = _db()
+    try:
+        query = db.query(Supplier).filter(Supplier.is_active == True)
+        if search and search.strip():
+            term = normalize_search_text(search)
+            if term:
+                query = query.filter(
+                    text_search_filter([Supplier.name, Supplier.email, Supplier.contact_person], term)
+                )
+        suppliers = query.order_by(Supplier.name).limit(50).all()
+        if not suppliers:
+            if search:
+                return f"No active suppliers found matching '{search}'."
+            return "No active suppliers found."
+
+        lines = [f"Active Suppliers ({len(suppliers)} found):"]
+        for s in suppliers:
+            email_info = s.email if s.email and s.email.strip() else "No email on file"
+            contact_info = s.contact_person or "N/A"
+            phone_info = s.phone or "N/A"
+            lines.append(
+                f"- ID {s.id}: {s.name} | Contact: {contact_info} | Phone: {phone_info} | Email: {email_info}"
+            )
+        return "\n".join(lines)
+    finally:
+        db.close()
+
+
+@function_tool
+def update_product_details(
+    product_id: int,
+    cost_price: Optional[float] = None,
+    reorder_level: Optional[int] = None,
+    category: Optional[str] = None,
+) -> str:
+    """Update an existing product's cost_price, reorder_level, and/or category.
+    Use update_price for selling price changes and update_product_supplier for supplier changes."""
+    if cost_price is None and reorder_level is None and not (category and category.strip()):
+        return "Provide at least one field to update: cost_price, reorder_level, or category."
+    if cost_price is not None and cost_price <= 0:
+        return "Cost price must be greater than zero."
+    if reorder_level is not None and reorder_level < 0:
+        return "Reorder level cannot be negative."
+
+    db = _db()
+    try:
+        product = db.query(Product).filter(Product.id == product_id).first()
+        if not product:
+            return f"Product with ID {product_id} not found."
+
+        changes = []
+        warning = ""
+        if cost_price is not None:
+            old_cost = product.cost_price
+            product.cost_price = cost_price
+            changes.append(f"Cost Price    : Rs.{old_cost:,.0f} → Rs.{cost_price:,.0f}")
+            if cost_price > product.price:
+                warning = (
+                    f"\nWARNING: New cost price (Rs.{cost_price:,.0f}) is above current selling price "
+                    f"(Rs.{product.price:,.0f}). Consider raising the selling price with update_price."
+                )
+        if reorder_level is not None:
+            old_reorder = product.reorder_level
+            product.reorder_level = reorder_level
+            changes.append(f"Reorder Level : {old_reorder} → {reorder_level} units")
+        if category and category.strip():
+            old_cat = product.category
+            product.category = category.strip()
+            changes.append(f"Category      : {old_cat} → {product.category}")
+
+        db.commit()
+        return (
+            f"Product Updated: {product.name} (SKU: {product.sku})\n"
+            + "\n".join(changes)
+            + warning
+        )
+    except Exception as e:
+        db.rollback()
+        return f"Failed to update product details: {str(e)}"
     finally:
         db.close()
