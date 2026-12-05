@@ -114,11 +114,15 @@ How the router decides (`backend/agents/query_router.py`):
 | `get_low_stock_alerts` | List products at or below reorder level |
 | `add_product` | Add a new product (optionally creating its supplier in the same step) |
 | `update_price` | Update a product's base selling price (supplier cost change, market adjustment) |
+| `update_product_details` | Update a product's cost price, reorder level, or category |
+| `update_product_supplier` | Change an existing product's supplier (creating or updating the supplier record automatically) |
 | `sell_product` | Process a customer sale: deducts stock, creates paid invoice + sale record atomically |
 | `create_purchase_order` | Create a PO at **cost price**; auto-approves and emails the vendor if under Rs.100,000 |
+| `list_purchase_orders` | List purchase orders filtered by status (`pending`, `open`, `sent_to_vendor`, `received`, `rejected`) or product name |
 | `receive_purchase_order` | Mark a PO as received and update stock. Detects over-delivery (asks approve/reject) and short delivery (asks to notify supplier) |
 | `notify_supplier_short_delivery` | Send a formal short delivery alert email to the supplier via Brevo |
 | `list_products_by_category` | List all products in a category |
+| `list_suppliers` | List active suppliers with contact and email details |
 
 ### Accounting Agent
 | Tool | Description |
@@ -129,28 +133,34 @@ How the router decides (`backend/agents/query_router.py`):
 | `get_revenue_by_category` | Revenue and profit by product category |
 | `get_top_selling_products` | Top sellers by revenue |
 | `get_purchase_expenses` | Vendor purchase history and total spent |
+| `list_purchase_orders` | List purchase orders by status (e.g. `pending`) or product name to look up PO IDs |
 | `approve_purchase_order` | Approve a pending PO (emails vendor automatically) |
 | `reject_purchase_order` | Reject a PO with a reason |
 
 ### Customer Service Agent
 | Tool | Description |
 |------|-------------|
-| `search_customer_by_name` | Search customers by partial name |
+| `find_customer` | Search customers by ID, phone number, or partial name |
 | `get_customer_info` | Customer profile (phone and address masked) with loyalty points and total spent |
 | `get_order_history` | Recent invoice history for a customer |
 | `update_loyalty_points` | Add or deduct loyalty points |
 | `handle_complaint` | Log a complaint, assign a reference number, create a notification |
+| `list_complaints` | List complaints filtered by status (`open`, `received`, `in_progress`, `resolved`), customer ID, or reference |
+| `update_complaint_status` | Update a complaint status by reference or ID (resolving automatically emails the customer) |
 | `search_faq` | Semantic search over the store FAQ (see [FAQ Search](#faq-search-rag)) |
 
-Resolving a complaint on the `/complaints` page automatically emails the customer.
+Resolving a complaint (via chat or the `/complaints` page) automatically emails the customer.
 
 ### Marketing Agent
 | Tool | Description |
 |------|-------------|
 | `get_sales_trends` | Daily sales trends for past N days, optionally filtered by category |
 | `get_top_products` | Top performing products by revenue for marketing focus |
+| `get_slow_moving_products` | Active in-stock products with the lowest (or zero) sales over the past N days |
 | `create_promotion` | Create a time-bound discount for a single product |
 | `create_category_promotion` | Discount every product in a category at once (e.g. "30% off all Clothing") |
+| `list_promotions` | List promotions filtered by status (`active`, `expired`, `cancelled`, `all`) or category |
+| `update_promotion_status` | Set a promotion's status (`active`, `expired`, `cancelled`) |
 | `generate_marketing_report` | Full report: revenue trends, top category, low-margin products |
 | `send_promotional_email` | Promotional email via Brevo, filtered by `customer_name`, `top_n` (top N customers by loyalty points & spend), `min_loyalty_points`, or sent to all |
 | `send_promotional_sms` | Promotional SMS via Twilio (all customers, `top_n`, or filtered by loyalty points) |

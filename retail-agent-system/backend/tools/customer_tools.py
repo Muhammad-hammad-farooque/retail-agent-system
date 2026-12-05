@@ -6,8 +6,9 @@ from agents import function_tool
 from ..database import SessionLocal
 from ..models.customer import Customer
 from ..models.invoice import Invoice, InvoiceStatus
-from ..models.complaint import Complaint
+from ..models.complaint import Complaint, ComplaintStatus
 from ..models.notification import Notification, NotificationType
+from ..tools.email_tools import send_complaint_resolution_email
 from ..rag.pipeline import rag_pipeline
 
 logger = logging.getLogger(__name__)
@@ -178,5 +179,116 @@ def handle_complaint(customer_id: int, complaint: str) -> str:
     except Exception as e:
         db.rollback()
         return f"Failed to register complaint: {str(e)}"
+    finally:
+        db.close()
+
+
+@function_tool
+def list_complaints(
+    status: Optional[str] = None,
+    customer_id: Optional[int] = None,
+    reference: Optional[str] = None,
+    limit: int = 20,
+) -> str:
+    """List customer complaints, optionally filtered by status ('received', 'in_progress', 'resolved', or 'open'), customer_id, or reference number (COMP-...)."""
+    db = _db()
+    try:
+        query = db.query(Complaint)
+        status_label = "all"
+        if status and status.strip().lower() != "all":
+            normalized = status.strip().lower().replace(" ", "_").replace("-", "_")
+            if normalized == "open":
+                query = query.filter(Complaint.status.in_([
+                    ComplaintStatus.received,
+                    ComplaintStatus.in_progress,
+                ]))
+                status_label = "open"
+            else:
+                try:
+                    enum_status = ComplaintStatus(normalized)
+                except ValueError:
+                    valid = ", ".join(s.value for s in ComplaintStatus) + ", open"
+                    return f"Invalid status '{status}'. Use one of: {valid}."
+                query = query.filter(Complaint.status == enum_status)
+                status_label = enum_status.value
+
+        if customer_id is not None:
+            query = query.filter(Complaint.customer_id == customer_id)
+        if reference and reference.strip():
+            query = query.filter(Complaint.reference.ilike(f"%{reference.strip()}%"))
+
+        capped = min(max(limit, 1), 50)
+        complaints = query.order_by(Complaint.created_at.desc()).limit(capped).all()
+        if not complaints:
+            return f"No complaints found (status: {status_label})."
+
+        lines = [f"Customer Complaints ({len(complaints)} shown | filter: {status_label}):"]
+        for c in complaints:
+            customer = db.query(Customer).filter(Customer.id == c.customer_id).first()
+            cust_name = customer.name if customer else f"Customer #{c.customer_id}"
+            date_str = c.created_at.strftime("%Y-%m-%d") if c.created_at else "N/A"
+            lines.append(
+                f"- ID {c.id} | {c.reference} | {cust_name} (ID {c.customer_id}) | "
+                f"Status: {c.status.value.upper()} | {date_str} | Issue: {c.complaint}"
+            )
+        return "\n".join(lines)
+    finally:
+        db.close()
+
+
+@function_tool
+def update_complaint_status(reference_or_id: str, status: str) -> str:
+    """Update the status of a complaint by reference number (e.g. 'COMP-12-...') or complaint ID.
+    Valid statuses: 'received', 'in_progress', 'resolved'. Marking a complaint as 'resolved' automatically emails the customer."""
+    normalized = status.strip().lower().replace(" ", "_").replace("-", "_")
+    try:
+        new_status = ComplaintStatus(normalized)
+    except ValueError:
+        valid = ", ".join(s.value for s in ComplaintStatus)
+        return f"Invalid status '{status}'. Use one of: {valid}."
+
+    target = reference_or_id.strip()
+    db = _db()
+    try:
+        if re.fullmatch(r"#?\d+", target):
+            complaint = db.query(Complaint).filter(Complaint.id == int(target.lstrip("#"))).first()
+        else:
+            complaint = db.query(Complaint).filter(Complaint.reference.ilike(target)).first()
+
+        if not complaint:
+            return f"Complaint '{reference_or_id}' not found."
+
+        old_status = complaint.status.value
+        complaint.status = new_status
+        email_note = ""
+
+        if new_status == ComplaintStatus.resolved:
+            customer = db.query(Customer).filter(Customer.id == complaint.customer_id).first()
+            if customer:
+                email_sent = send_complaint_resolution_email(customer, complaint)
+                email_note = (
+                    f"Resolution email sent to {customer.name}."
+                    if email_sent else "No resolution email sent (no email on file or email service error)."
+                )
+                db.add(Notification(
+                    type=NotificationType.complaint,
+                    title="Complaint Resolved",
+                    message=f"Complaint {complaint.reference} resolved. {email_note}",
+                    reference_id=complaint.id,
+                    reference_type="complaint",
+                ))
+
+        db.commit()
+        result = (
+            f"Complaint Status Updated:\n"
+            f"Reference  : {complaint.reference}\n"
+            f"Status     : {old_status.upper()} → {new_status.value.upper()}"
+        )
+        if email_note:
+            result += f"\nEmail      : {email_note}"
+        return result
+    except Exception as e:
+        db.rollback()
+        return f"Failed to update complaint status: {str(e)}"
     finally:
         db.close()
