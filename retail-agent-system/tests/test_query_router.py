@@ -34,6 +34,9 @@ def _check(query, expected_mode, expected_agents, last_agent=None, awaiting_repl
     "is Dettol soap available?",
     "email the supplier about PO-77",
     "short delivery on PO-55, only 40 received",
+    "update category Household & Cleaning not Food & Beverages",
+    "now send the invoice to suppler",
+    "create one suppler Name Karachi Traders Contact 03172689775 also create new product purchare order bunus serf 1kg packets 20 units",
 ])
 def test_inventory(query):
     _check(query, "direct", (INV,))

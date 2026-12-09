@@ -1,3 +1,4 @@
+import re
 import time
 from datetime import datetime, timezone
 from typing import Optional
@@ -14,6 +15,66 @@ from ..models.notification import Notification, NotificationType
 from ..tools.email_tools import send_vendor_email, send_single_email
 
 BUDGET_THRESHOLD = 100_000
+
+VALID_CATEGORIES = (
+    "Beauty",
+    "Books",
+    "Clothing",
+    "Electronics",
+    "Groceries",
+    "Home & Kitchen",
+    "Personal Care",
+    "Sports",
+)
+
+_CATEGORY_ALIASES = {
+    **{c.lower(): c for c in VALID_CATEGORIES},
+    "clothes": "Clothing",
+    "home kitchen": "Home & Kitchen",
+    "home and kitchen": "Home & Kitchen",
+    "household": "Home & Kitchen",
+    "household & cleaning": "Home & Kitchen",
+    "household and cleaning": "Home & Kitchen",
+    "grocery": "Groceries",
+    "food": "Groceries",
+    "food & beverages": "Groceries",
+    "food and beverages": "Groceries",
+}
+
+_PHONE_ONLY_RE = re.compile(r"^[\d\s+\-()]{7,20}$")
+_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def _normalize_category(category: str) -> Optional[str]:
+    """Map a category string to one of the 8 official store categories, or None if invalid."""
+    key = " ".join(category.strip().lower().split())
+    return _CATEGORY_ALIASES.get(key)
+
+
+def _validate_email(email: Optional[str]) -> Optional[str]:
+    """Return an error message if a non-empty email is malformed, else None."""
+    if not email or not email.strip():
+        return None
+    cleaned = email.strip()
+    if not _EMAIL_RE.fullmatch(cleaned):
+        return (
+            f"Invalid email address '{cleaned}'. Please provide a valid email address "
+            f"(e.g. name@example.com) — nothing was saved."
+        )
+    return None
+
+
+def _split_phone_and_contact(
+    phone: Optional[str],
+    contact: Optional[str],
+) -> tuple[Optional[str], Optional[str]]:
+    """If a phone number was passed into supplier_contact (e.g. 'Contact 0317...'), move it to supplier_phone."""
+    clean_phone = phone.strip() if phone and phone.strip() else None
+    clean_contact = contact.strip() if contact and contact.strip() else None
+    if clean_contact and not clean_phone and _PHONE_ONLY_RE.fullmatch(clean_contact):
+        clean_phone = clean_contact
+        clean_contact = None
+    return clean_phone, clean_contact
 
 
 def _db():
@@ -98,7 +159,7 @@ def add_product(
     category: str,
     price: float,
     cost_price: float,
-    quantity: int,
+    quantity: int = 0,
     reorder_level: int = 10,
     supplier: Optional[str] = None,
     supplier_email: Optional[str] = None,
@@ -106,40 +167,64 @@ def add_product(
     supplier_contact: Optional[str] = None,
 ) -> str:
     """Add a new product to the inventory.
-    If supplier_email, supplier_phone, or supplier_contact are provided alongside supplier name,
-    the supplier record is automatically created or updated in the suppliers table."""
+    - category: MUST be one of Beauty, Books, Clothing, Electronics, Groceries, Home & Kitchen, Personal Care, Sports.
+    - quantity: Current on-hand stock ONLY (default 0). For a brand-new product being ordered via a purchase order, leave quantity=0 and call create_purchase_order separately.
+    - If supplier_email, supplier_phone, or supplier_contact are provided alongside supplier name, the supplier record is automatically created or updated in the suppliers table."""
+    canonical_cat = _normalize_category(category)
+    if not canonical_cat:
+        return (
+            f"Invalid category '{category}'. "
+            f"Category must be one of: {', '.join(VALID_CATEGORIES)}."
+        )
+    if price <= 0 or cost_price <= 0:
+        return "Both selling price and cost price must be greater than zero."
+    if quantity < 0:
+        return "Initial quantity cannot be negative."
+
+    clean_phone, clean_contact = _split_phone_and_contact(supplier_phone, supplier_contact)
+    clean_email = supplier_email.strip() if supplier_email and supplier_email.strip() else None
+    email_err = _validate_email(clean_email)
+    if email_err:
+        return email_err
+
     db = _db()
     try:
         if db.query(Product).filter(Product.sku == sku).first():
             return f"Product with SKU '{sku}' already exists."
 
-        # Create or update supplier record if details provided
+        # Create or update supplier record if supplier name is provided
         supplier_note = ""
-        if supplier and (supplier_email or supplier_phone or supplier_contact):
+        if supplier and supplier.strip():
+            sup_name = supplier.strip()
             existing = db.query(Supplier).filter(
-                Supplier.name.ilike(f"%{supplier}%"),
-                Supplier.is_active == True,
+                Supplier.name.ilike(sup_name),
             ).first()
             if existing:
-                if supplier_email:
-                    existing.email = supplier_email
-                if supplier_phone:
-                    existing.phone = supplier_phone
-                if supplier_contact:
-                    existing.contact_person = supplier_contact
-                supplier_note = f"Supplier '{existing.name}' record updated."
-            else:
+                if not existing.is_active:
+                    existing.is_active = True
+                if clean_email:
+                    existing.email = clean_email
+                if clean_phone:
+                    existing.phone = clean_phone
+                if clean_contact:
+                    existing.contact_person = clean_contact
+                supplier = existing.name
+                if clean_email or clean_phone or clean_contact:
+                    supplier_note = f"Supplier '{existing.name}' record updated."
+            elif clean_email or clean_phone or clean_contact:
                 new_supplier = Supplier(
-                    name=supplier,
-                    email=supplier_email or "",
-                    phone=supplier_phone,
-                    contact_person=supplier_contact,
+                    name=sup_name,
+                    email=clean_email or "",
+                    phone=clean_phone,
+                    contact_person=clean_contact,
+                    is_active=True,
                 )
                 db.add(new_supplier)
-                supplier_note = f"Supplier '{supplier}' added to suppliers table."
+                supplier = sup_name
+                supplier_note = f"Supplier '{sup_name}' added to suppliers table."
 
         product = Product(
-            name=name, sku=sku, category=category,
+            name=name.strip(), sku=sku.strip(), category=canonical_cat,
             price=price, cost_price=cost_price,
             quantity=quantity, reorder_level=reorder_level,
             supplier=supplier,
@@ -150,9 +235,9 @@ def add_product(
 
         result = (
             f"Product Added Successfully:\n"
-            f"Product  : {name} (ID: {product.id})\n"
-            f"SKU      : {sku}\n"
-            f"Category : {category}\n"
+            f"Product  : {product.name} (ID: {product.id})\n"
+            f"SKU      : {product.sku}\n"
+            f"Category : {product.category}\n"
             f"Price    : Rs.{price:,.0f}\n"
             f"Cost     : Rs.{cost_price:,.0f}\n"
             f"Stock    : {quantity} units\n"
@@ -575,6 +660,12 @@ def update_product_supplier(
     if not clean_name:
         return "Supplier name cannot be empty."
 
+    email_err = _validate_email(supplier_email)
+    if email_err:
+        return email_err
+
+    clean_phone, clean_contact = _split_phone_and_contact(supplier_phone, supplier_contact)
+
     db = _db()
     try:
         product = db.query(Product).filter(Product.id == product_id).first()
@@ -590,11 +681,11 @@ def update_product_supplier(
             if supplier_email and supplier_email.strip():
                 existing.email = supplier_email.strip()
                 updated_fields.append("email")
-            if supplier_phone and supplier_phone.strip():
-                existing.phone = supplier_phone.strip()
+            if clean_phone:
+                existing.phone = clean_phone
                 updated_fields.append("phone")
-            if supplier_contact and supplier_contact.strip():
-                existing.contact_person = supplier_contact.strip()
+            if clean_contact:
+                existing.contact_person = clean_contact
                 updated_fields.append("contact person")
             if supplier_address and supplier_address.strip():
                 existing.address = supplier_address.strip()
@@ -610,8 +701,8 @@ def update_product_supplier(
             new_supplier = Supplier(
                 name=clean_name,
                 email=clean_email,
-                phone=supplier_phone.strip() if supplier_phone and supplier_phone.strip() else None,
-                contact_person=supplier_contact.strip() if supplier_contact and supplier_contact.strip() else None,
+                phone=clean_phone,
+                contact_person=clean_contact,
                 address=supplier_address.strip() if supplier_address and supplier_address.strip() else None,
                 is_active=True,
             )
@@ -844,6 +935,15 @@ def update_product_details(
     if reorder_level is not None and reorder_level < 0:
         return "Reorder level cannot be negative."
 
+    canonical_cat = None
+    if category and category.strip():
+        canonical_cat = _normalize_category(category)
+        if not canonical_cat:
+            return (
+                f"Invalid category '{category}'. "
+                f"Category must be one of: {', '.join(VALID_CATEGORIES)}."
+            )
+
     db = _db()
     try:
         product = db.query(Product).filter(Product.id == product_id).first()
@@ -865,10 +965,10 @@ def update_product_details(
             old_reorder = product.reorder_level
             product.reorder_level = reorder_level
             changes.append(f"Reorder Level : {old_reorder} → {reorder_level} units")
-        if category and category.strip():
+        if canonical_cat:
             old_cat = product.category
-            product.category = category.strip()
-            changes.append(f"Category      : {old_cat} → {product.category}")
+            product.category = canonical_cat
+            changes.append(f"Category      : {old_cat} → {canonical_cat}")
 
         db.commit()
         return (
@@ -879,5 +979,61 @@ def update_product_details(
     except Exception as e:
         db.rollback()
         return f"Failed to update product details: {str(e)}"
+    finally:
+        db.close()
+
+
+@function_tool
+def send_purchase_order_email(po_id: int) -> str:
+    """Send (or resend) the Purchase Order PDF email to the supplier for an approved or sent_to_vendor PO."""
+    db = _db()
+    try:
+        po = db.query(PurchaseOrder).filter(PurchaseOrder.id == po_id).first()
+        if not po:
+            return f"Purchase Order with ID {po_id} not found."
+        if po.status == PurchaseOrderStatus.pending:
+            return f"PO {po.order_number} is still PENDING approval (Rs.{po.total_cost:,.0f}). It must be approved before emailing the supplier."
+        if po.status in (PurchaseOrderStatus.rejected, PurchaseOrderStatus.received):
+            return f"Cannot email PO {po.order_number} because its status is '{po.status.value}'."
+
+        supplier = db.query(Supplier).filter(Supplier.id == po.supplier_id).first() if po.supplier_id else None
+        if not supplier and po.supplier:
+            supplier = db.query(Supplier).filter(
+                Supplier.name.ilike(f"%{po.supplier}%"),
+                Supplier.is_active == True,
+            ).first()
+            if supplier:
+                po.supplier_id = supplier.id
+
+        if not supplier or not supplier.email or not supplier.email.strip():
+            return (
+                f"Cannot send PO email for {po.order_number} — no email address is on file for supplier "
+                f"'{po.supplier or 'Unknown'}'. Update the supplier's email first."
+            )
+
+        ok = send_vendor_email(supplier, po)
+        if not ok:
+            return f"Failed to email PO {po.order_number} to {supplier.name} ({supplier.email}) — check Brevo API settings."
+
+        po.status = PurchaseOrderStatus.sent_to_vendor
+        db.add(Notification(
+            type=NotificationType.purchase_order,
+            title="Vendor Email Sent",
+            message=f"PO {po.order_number} emailed to {supplier.name} ({supplier.email}).",
+            reference_id=po.id,
+            reference_type="purchase_order",
+        ))
+        db.commit()
+        return (
+            f"Purchase Order Email Sent:\n"
+            f"Order Number : {po.order_number}\n"
+            f"Supplier     : {supplier.name} ({supplier.email})\n"
+            f"Quantity     : {po.quantity} units\n"
+            f"Total Cost   : Rs.{po.total_cost:,.0f}\n"
+            f"Status       : SENT_TO_VENDOR"
+        )
+    except Exception as e:
+        db.rollback()
+        return f"Failed to send PO email: {str(e)}"
     finally:
         db.close()

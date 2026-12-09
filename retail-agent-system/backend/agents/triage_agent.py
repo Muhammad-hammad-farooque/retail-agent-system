@@ -16,10 +16,10 @@ Routing Rules — hand off immediately based on keywords:
 
 INVENTORY AGENT → for:
   - stock levels, product quantity, reorder, warehouse
-  - adding products, purchase orders, low stock
+  - adding products, updating product category/cost/reorder level/supplier, purchase orders, emailing POs to suppliers, low stock
   - base price updates (supplier cost change, market price adjustment)
   - ANY sale or selling transaction — even if a customer name is mentioned
-  - keywords: "stock", "inventory", "quantity", "reorder", "warehouse", "product available", "update price", "change price", "price update", "sold", "sell", "sale", "purchased", "bought", "pieces sold", "units sold"
+  - keywords: "stock", "inventory", "quantity", "reorder", "warehouse", "product available", "update price", "change price", "price update", "update category", "change category", "supplier", "vendor", "send invoice to supplier", "sold", "sell", "sale", "purchased", "bought", "pieces sold", "units sold"
 
 IMPORTANT: If the user says "[product] sold to [customer]" or "sell [product] to [customer]" — this is a SALE, route to INVENTORY AGENT, NOT Customer Service Agent.
 
