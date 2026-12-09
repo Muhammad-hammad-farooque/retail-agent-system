@@ -214,10 +214,14 @@ def create_category_promotion(category: str, discount_pct: float, start_date: st
         ]
         if created:
             lines.append("\nProducts included:")
-            lines.extend(created)
+            lines.extend(created[:25])
+            if len(created) > 25:
+                lines.append(f"  ...and {len(created) - 25} more products.")
         if skipped:
             lines.append(f"\nSkipped ({len(skipped)} products — zero margin):")
-            lines.extend(f"  {s}" for s in skipped)
+            lines.extend(f"  {s}" for s in skipped[:15])
+            if len(skipped) > 15:
+                lines.append(f"  ...and {len(skipped) - 15} more.")
 
         return "\n".join(lines)
 

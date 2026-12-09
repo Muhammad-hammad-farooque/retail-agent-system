@@ -64,8 +64,8 @@ def update_stock(product_id: int, quantity_change: int) -> str:
 
 
 @function_tool
-def get_low_stock_alerts(threshold: Optional[int] = None) -> str:
-    """Get all products that are at or below their reorder level (or a custom threshold)."""
+def get_low_stock_alerts(threshold: Optional[int] = None, limit: int = 25) -> str:
+    """Get products that are at or below their reorder level (or a custom threshold). Shows up to `limit` lowest-stock items (max 50) along with the total count."""
     db = _db()
     try:
         query = db.query(Product).filter(Product.is_active == True)
@@ -76,9 +76,16 @@ def get_low_stock_alerts(threshold: Optional[int] = None) -> str:
         products = query.order_by(Product.quantity.asc()).all()
         if not products:
             return "No low stock alerts. All products are sufficiently stocked."
+        capped = min(max(limit, 1), 50)
+        shown = products[:capped]
         lines = [f"LOW STOCK ALERTS ({len(products)} products):"]
-        for p in products:
+        for p in shown:
             lines.append(f"- {p.name} (SKU: {p.sku}): {p.quantity} units (Reorder Level: {p.reorder_level})")
+        if len(products) > len(shown):
+            lines.append(
+                f"...and {len(products) - len(shown)} more low-stock products. "
+                f"Use search_product_by_name to check a specific item."
+            )
         return "\n".join(lines)
     finally:
         db.close()
@@ -710,18 +717,25 @@ Retail Management System
 
 
 @function_tool
-def list_products_by_category(category: str) -> str:
-    """List all active products in a given category."""
+def list_products_by_category(category: str, limit: int = 25) -> str:
+    """List active products in a given category (shows up to `limit` items, max 50, plus total count)."""
     db = _db()
     try:
         products = db.query(Product).filter(
             Product.category.ilike(category.strip()), Product.is_active == True
-        ).all()
+        ).order_by(Product.name).all()
         if not products:
             return f"No products found in category '{category}'."
+        capped = min(max(limit, 1), 50)
+        shown = products[:capped]
         lines = [f"Products in '{category}' ({len(products)} total):"]
-        for p in products:
+        for p in shown:
             lines.append(f"- [{p.sku}] {p.name} | Price: Rs.{p.price:,.0f} | Stock: {p.quantity}")
+        if len(products) > len(shown):
+            lines.append(
+                f"Showing {len(shown)} of {len(products)} products. "
+                f"Use search_product_by_name to find a specific product."
+            )
         return "\n".join(lines)
     finally:
         db.close()
