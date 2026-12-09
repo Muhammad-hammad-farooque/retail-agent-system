@@ -208,17 +208,113 @@ class TestInventoryTools:
 
         with patch("backend.tools.inventory_tools.SessionLocal", TestingSessionLocal):
             from backend.tools.inventory_tools import update_product_details
-            res = call_tool(update_product_details, sample_product.id, 90000.0, 12, "Home Electronics")
+            res = call_tool(update_product_details, sample_product.id, 90000.0, 12, "Home & Kitchen")
             assert "Product Updated" in res
             assert "90,000" in res
             assert "12 units" in res
             assert "WARNING: New cost price" in res
 
+            invalid = call_tool(update_product_details, sample_product.id, None, None, "Random Junk")
+            assert "Invalid category" in invalid
+
         db.expire_all()
         refreshed = db.query(Product).filter(Product.id == sample_product.id).first()
         assert refreshed.cost_price == 90000.0
         assert refreshed.reorder_level == 12
-        assert refreshed.category == "Home Electronics"
+        assert refreshed.category == "Home & Kitchen"
+
+    def test_add_product_defaults_zero_qty_normalizes_category_and_splits_phone(self, db):
+        from backend.models.product import Product
+        from backend.models.supplier import Supplier
+        from tests.conftest import TestingSessionLocal
+
+        try:
+            with patch("backend.tools.inventory_tools.SessionLocal", TestingSessionLocal):
+                from backend.tools.inventory_tools import add_product
+
+                # Invalid random category is rejected
+                bad = call_tool(add_product, "Test Detergent", "TEST-SURF-01", "Random Category", 160.0, 150.0)
+                assert "Invalid category" in bad
+
+                # Malformed supplier email (missing '@') is rejected before saving anything
+                bad_email = call_tool(
+                    add_product,
+                    "Bunus Serf 1kg",
+                    "TEST-SURF-01",
+                    "Groceries",
+                    160.0,
+                    150.0,
+                    0,
+                    10,
+                    "Ansari Test Traders",
+                    "muhammadshayan02kgmail.com",
+                )
+                assert "Invalid email address" in bad_email
+                assert db.query(Product).filter(Product.sku == "TEST-SURF-01").first() is None
+                assert db.query(Supplier).filter(Supplier.name == "Ansari Test Traders").first() is None
+
+                # Valid alias normalizes, quantity defaults to 0, phone in supplier_contact moves to phone
+                ok = call_tool(
+                    add_product,
+                    "Bunus Serf 1kg",
+                    "TEST-SURF-01",
+                    "Household & Cleaning",
+                    160.0,
+                    150.0,
+                    0,
+                    10,
+                    "Karachi Test Traders",
+                    "vendor@test.pk",
+                    None,
+                    "03172689775",
+                )
+                assert "Product Added Successfully" in ok
+                assert "Category : Home & Kitchen" in ok
+                assert "Stock    : 0 units" in ok
+
+            db.expire_all()
+            prod = db.query(Product).filter(Product.sku == "TEST-SURF-01").first()
+            sup = db.query(Supplier).filter(Supplier.name == "Karachi Test Traders").first()
+            assert prod is not None and prod.quantity == 0 and prod.category == "Home & Kitchen"
+            assert sup is not None and sup.phone == "03172689775" and sup.contact_person is None
+        finally:
+            db.query(Product).filter(Product.sku == "TEST-SURF-01").delete()
+            db.query(Supplier).filter(Supplier.name == "Karachi Test Traders").delete()
+            db.commit()
+
+    def test_send_purchase_order_email(self, db, sample_product):
+        from backend.models.supplier import Supplier
+        from backend.models.purchase_order import PurchaseOrder, PurchaseOrderStatus
+        from tests.conftest import TestingSessionLocal
+
+        sup = Supplier(name="Email Test Vendor", email="vendor@example.com", phone="03001234567")
+        db.add(sup)
+        db.flush()
+        po = PurchaseOrder(
+            order_number="PO-EMAIL-TEST",
+            product_id=sample_product.id,
+            supplier_id=sup.id,
+            quantity=10,
+            unit_cost=150.0,
+            total_cost=1500.0,
+            supplier=sup.name,
+            status=PurchaseOrderStatus.approved,
+        )
+        db.add(po)
+        db.commit()
+
+        try:
+            with patch("backend.tools.inventory_tools.SessionLocal", TestingSessionLocal), \
+                 patch("backend.tools.inventory_tools.send_vendor_email", return_value=True) as mock_send:
+                from backend.tools.inventory_tools import send_purchase_order_email
+                res = call_tool(send_purchase_order_email, po.id)
+                assert "Purchase Order Email Sent" in res
+                assert "SENT_TO_VENDOR" in res
+                mock_send.assert_called_once()
+        finally:
+            db.query(PurchaseOrder).filter(PurchaseOrder.order_number == "PO-EMAIL-TEST").delete()
+            db.query(Supplier).filter(Supplier.name == "Email Test Vendor").delete()
+            db.commit()
 
 
 class TestAccountingTools:

@@ -73,6 +73,9 @@ RULES: list[tuple[re.Pattern, str]] = [
     _rule(r"\b(sell|sold|bought|purchased)\s+(\w+\s+){0,2}?\d+" + SALE_TO_CUSTOMER, INVENTORY),
     _rule(r"\b\d+\s*" + SALE_UNITS + r"\b[^.]{0,60}?\b(sold|sell|bought|purchased)\b" + SALE_TO_CUSTOMER, INVENTORY),
     _rule(r"\b(update|change|set|increase|decrease|raise|lower)\s+(the\s+)?price\b|\bprice\s+(update|change)\b", INVENTORY),
+    _rule(r"\b(update|change|set|edit|fix)\s+(the\s+)?(category|cost\s+price|reorder\s+level|supplier)\b|\b(category|supplier)\s+(update|change)\b", INVENTORY),
+    # Sending an "invoice"/bill/PO/order to a supplier/vendor means emailing a Purchase Order (Inventory), not Accounting
+    _rule(r"\b(send|email|mail|resend|create|raise)\b[^.]{0,35}?\b(invoice|bill|po|purchase\s+order|order)\b[^.]{0,25}?\b(to\s+)?(the\s+)?(supplier|vendor)s?\b", INVENTORY),
     _rule(r"\b(low|out\s+of)\s+stock\b", INVENTORY),
     _rule(r"\bpurchase\s+orders?\b|\bpo\b", INVENTORY),
     _rule(r"\b(add|new)\s+(a\s+)?(new\s+)?products?\b", INVENTORY),
@@ -111,7 +114,8 @@ FUZZY_VOCAB = [w for w in KEYWORDS if len(w) >= FUZZY_MIN_LEN]
 # corrected before the rules run, so a misspelled phrase still matches.
 RULE_WORDS = ("purchase orders order complain complaint delivery deliver received receive "
               "report reports trends history customer customers promotion pricing strategy "
-              "profit expenses damaged broken defective faulty working").split()
+              "profit expenses damaged broken defective faulty working category supplier "
+              "suppliers vendor vendors invoice").split()
 
 
 def _fix_rule_typos(text: str) -> str:

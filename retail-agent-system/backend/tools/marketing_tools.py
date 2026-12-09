@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import func
 from agents import function_tool
 from ..database import SessionLocal
+from ..pricing import sync_product_price_changes
 from ..models.product import Product
 from ..models.sale import Sale
 from ..models.promotion import Promotion, PromotionStatus
@@ -90,6 +91,7 @@ def update_price(product_id: int, new_price: float) -> str:
             )
         old_price = product.price
         product.price = new_price
+        sync_product_price_changes(db, product)
         db.commit()
         change_pct = ((new_price - old_price) / old_price) * 100
         return (
@@ -214,10 +216,14 @@ def create_category_promotion(category: str, discount_pct: float, start_date: st
         ]
         if created:
             lines.append("\nProducts included:")
-            lines.extend(created)
+            lines.extend(created[:25])
+            if len(created) > 25:
+                lines.append(f"  ...and {len(created) - 25} more products.")
         if skipped:
             lines.append(f"\nSkipped ({len(skipped)} products — zero margin):")
-            lines.extend(f"  {s}" for s in skipped)
+            lines.extend(f"  {s}" for s in skipped[:15])
+            if len(skipped) > 15:
+                lines.append(f"  ...and {len(skipped) - 15} more.")
 
         return "\n".join(lines)
 

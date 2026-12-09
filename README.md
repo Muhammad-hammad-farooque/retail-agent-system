@@ -119,6 +119,7 @@ How the router decides (`backend/agents/query_router.py`):
 | `sell_product` | Process a customer sale: deducts stock, creates paid invoice + sale record atomically |
 | `create_purchase_order` | Create a PO at **cost price**; auto-approves and emails the vendor if under Rs.100,000 |
 | `list_purchase_orders` | List purchase orders filtered by status (`pending`, `open`, `sent_to_vendor`, `received`, `rejected`) or product name |
+| `send_purchase_order_email` | Send or resend a Purchase Order PDF email to the supplier |
 | `receive_purchase_order` | Mark a PO as received and update stock. Detects over-delivery (asks approve/reject) and short delivery (asks to notify supplier) |
 | `notify_supplier_short_delivery` | Send a formal short delivery alert email to the supplier via Brevo |
 | `list_products_by_category` | List all products in a category |

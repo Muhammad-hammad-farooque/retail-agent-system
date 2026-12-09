@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 
 interface SalesToday   { count: number; revenue: number }
-interface DailyPoint   { date: string; label: string; revenue: number; count: number }
+interface DailyPoint   { date: string; label: string; revenue: number; profit?: number; count: number }
 interface Transaction  { invoice_number: string; customer_id: number | null; net_amount: number; tax: number; payment_method: string; created_at: string }
 interface CategoryRev  { category: string; revenue: number; profit: number }
 interface Kpis         { monthly_revenue_pkr: number; weekly_revenue_pkr: number }
@@ -241,12 +241,12 @@ export default function SalesDashboardPage() {
             ))}
           </div>
 
-          {/* Row 2: Daily Revenue + Payment Method Pie */}
+          {/* Row 2: Daily Revenue & Profit + Payment Method Pie */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
-            {/* Daily Revenue with day-range dropdown */}
+            {/* Daily Revenue & Profit with day-range dropdown */}
             <div className="glass rounded-2xl border border-ash-200/70 shadow-glass p-4 sm:p-6 animate-fade-up">
               <div className="flex items-center justify-between mb-4">
-                <h2 className="text-base font-semibold text-ash-800">Daily Revenue</h2>
+                <h2 className="text-base font-semibold text-ash-800">Daily Revenue & Profit</h2>
                 <select
                   value={dayRange}
                   onChange={e => setDayRange(Number(e.target.value))}
@@ -271,12 +271,23 @@ export default function SalesDashboardPage() {
                         <stop offset="0%" stopColor="#58c08a" />
                         <stop offset="100%" stopColor="#1c8450" />
                       </linearGradient>
+                      <linearGradient id="gradProfit" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="#4ec9d6" />
+                        <stop offset="100%" stopColor="#2bb3c0" />
+                      </linearGradient>
                     </defs>
                     <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" vertical={false} />
                     <XAxis dataKey="label" tick={AXIS_TICK} axisLine={false} tickLine={false} />
                     <YAxis tick={AXIS_TICK} tickFormatter={fmtAxis} axisLine={false} tickLine={false} width={40} />
-                    <Tooltip cursor={{ fill: 'rgb(var(--brand-500) / 0.1)' }} contentStyle={TOOLTIP_STYLE} itemStyle={{ color: 'var(--chart-axis)' }} formatter={(v) => [`Rs. ${(v as number ?? 0).toLocaleString()}`, 'Revenue']} />
-                    <Bar dataKey="revenue" fill="url(#gradRevenue)" radius={[8, 8, 0, 0]} animationDuration={900} />
+                    <Tooltip
+                      cursor={{ fill: 'rgb(var(--brand-500) / 0.1)' }}
+                      contentStyle={TOOLTIP_STYLE}
+                      itemStyle={{ color: 'var(--chart-axis)' }}
+                      formatter={(v, name) => [`Rs. ${(v as number ?? 0).toLocaleString()}`, name === 'profit' ? 'Profit' : 'Revenue']}
+                    />
+                    <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 12, color: 'var(--chart-axis)' }} />
+                    <Bar dataKey="revenue" name="Revenue" fill="url(#gradRevenue)" radius={[6, 6, 0, 0]} animationDuration={900} />
+                    <Bar dataKey="profit" name="Profit" fill="url(#gradProfit)" radius={[6, 6, 0, 0]} animationDuration={900} />
                   </BarChart>
                 </ResponsiveContainer>
               )}
@@ -315,11 +326,11 @@ export default function SalesDashboardPage() {
             </div>
           </div>
 
-          {/* Row 3: Category Revenue + Top Products */}
+          {/* Row 3: Category Revenue & Profit + Top Products */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
-            {/* Category Revenue horizontal bar */}
+            {/* Category Revenue & Profit horizontal bar */}
             <div className="glass rounded-2xl border border-ash-200/70 shadow-glass p-4 sm:p-6 animate-fade-up">
-              <h2 className="text-base font-semibold text-ash-800 mb-4">Revenue by Category</h2>
+              <h2 className="text-base font-semibold text-ash-800 mb-4">Revenue & Profit by Category</h2>
               {categories.length === 0 ? (
                 <div className="flex items-center justify-center h-48 text-ash-500 text-sm">No data</div>
               ) : (
@@ -328,10 +339,14 @@ export default function SalesDashboardPage() {
                     <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" horizontal={false} />
                     <XAxis type="number" tick={AXIS_TICK} tickFormatter={fmtAxis} axisLine={false} tickLine={false} />
                     <YAxis dataKey="category" type="category" tick={AXIS_TICK} width={70} axisLine={false} tickLine={false} />
-                    <Tooltip contentStyle={TOOLTIP_STYLE} itemStyle={{ color: 'var(--chart-axis)' }} formatter={(v) => [`Rs. ${(v as number ?? 0).toLocaleString()}`, 'Revenue']} />
-                    <Bar dataKey="revenue" radius={[0, 8, 8, 0]} animationDuration={900}>
-                      {categories.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}
-                    </Bar>
+                    <Tooltip
+                      contentStyle={TOOLTIP_STYLE}
+                      itemStyle={{ color: 'var(--chart-axis)' }}
+                      formatter={(v, name) => [`Rs. ${(v as number ?? 0).toLocaleString()}`, name === 'profit' ? 'Profit' : 'Revenue']}
+                    />
+                    <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 12, color: 'var(--chart-axis)' }} />
+                    <Bar dataKey="revenue" name="Revenue" fill="#2fa36b" radius={[0, 6, 6, 0]} animationDuration={900} />
+                    <Bar dataKey="profit" name="Profit" fill="#2bb3c0" radius={[0, 6, 6, 0]} animationDuration={900} />
                   </BarChart>
                 </ResponsiveContainer>
               )}
