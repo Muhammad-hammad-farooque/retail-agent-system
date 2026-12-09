@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import {
-  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
+  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend,
   ResponsiveContainer, Cell, PieChart, Pie,
 } from 'recharts';
 import {
@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 
 interface SalesToday   { count: number; revenue: number }
-interface DailyPoint   { date: string; label: string; revenue: number; count: number }
+interface DailyPoint   { date: string; label: string; revenue: number; profit?: number; count: number }
 interface Transaction  { invoice_number: string; customer_id: number | null; net_amount: number; tax: number; payment_method: string; created_at: string }
 interface CategoryRev  { category: string; revenue: number; profit: number }
 interface Kpis         { monthly_revenue_pkr: number; weekly_revenue_pkr: number }
@@ -225,10 +225,10 @@ export default function SalesDashboardPage() {
 
           {/* Row 2: Daily Revenue + Payment Method Pie */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
-            {/* Daily Revenue with day-range dropdown */}
+            {/* Daily Revenue & Profit with day-range dropdown */}
             <div className="bg-white rounded-xl border border-ash-100 p-6">
               <div className="flex items-center justify-between mb-4">
-                <h2 className="text-base font-semibold text-ash-800">Daily Revenue</h2>
+                <h2 className="text-base font-semibold text-ash-800">Daily Revenue & Profit</h2>
                 <select
                   value={dayRange}
                   onChange={e => setDayRange(Number(e.target.value))}
@@ -247,8 +247,10 @@ export default function SalesDashboardPage() {
                     <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
                     <XAxis dataKey="label" tick={{ fontSize: 10 }} />
                     <YAxis tick={{ fontSize: 10 }} tickFormatter={(v) => `${(v/1000).toFixed(0)}k`} />
-                    <Tooltip formatter={(v) => [`Rs. ${(v as number ?? 0).toLocaleString()}`, 'Revenue']} />
-                    <Bar dataKey="revenue" fill="#3b82f6" radius={[4, 4, 0, 0]} />
+                    <Tooltip formatter={(v, name) => [`Rs. ${(v as number ?? 0).toLocaleString()}`, name === 'profit' ? 'Profit' : 'Revenue']} />
+                    <Legend wrapperStyle={{ fontSize: 11 }} />
+                    <Bar dataKey="revenue" name="Revenue" fill="#3b82f6" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="profit" name="Profit" fill="#10b981" radius={[4, 4, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               )}
@@ -285,9 +287,9 @@ export default function SalesDashboardPage() {
 
           {/* Row 3: Category Revenue + Top Products */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
-            {/* Category Revenue horizontal bar */}
+            {/* Category Revenue & Profit horizontal bar */}
             <div className="bg-white rounded-xl border border-ash-100 p-6">
-              <h2 className="text-base font-semibold text-ash-800 mb-4">Revenue by Category</h2>
+              <h2 className="text-base font-semibold text-ash-800 mb-4">Revenue & Profit by Category</h2>
               {categories.length === 0 ? (
                 <div className="flex items-center justify-center h-48 text-ash-500 text-sm">No data</div>
               ) : (
@@ -296,10 +298,10 @@ export default function SalesDashboardPage() {
                     <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
                     <XAxis type="number" tick={{ fontSize: 10 }} tickFormatter={(v) => `${(v/1000).toFixed(0)}k`} />
                     <YAxis dataKey="category" type="category" tick={{ fontSize: 10 }} width={55} />
-                    <Tooltip formatter={(v) => [`Rs. ${(v as number ?? 0).toLocaleString()}`, 'Revenue']} />
-                    <Bar dataKey="revenue" radius={[0, 4, 4, 0]}>
-                      {categories.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}
-                    </Bar>
+                    <Tooltip formatter={(v, name) => [`Rs. ${(v as number ?? 0).toLocaleString()}`, name === 'profit' ? 'Profit' : 'Revenue']} />
+                    <Legend wrapperStyle={{ fontSize: 11 }} />
+                    <Bar dataKey="revenue" name="Revenue" fill="#3b82f6" radius={[0, 4, 4, 0]} />
+                    <Bar dataKey="profit" name="Profit" fill="#10b981" radius={[0, 4, 4, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               )}

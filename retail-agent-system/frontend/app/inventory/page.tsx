@@ -2,20 +2,9 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { getProducts, getCriticalStock } from '@/lib/api';
-import ProductTable from '@/components/ProductTable';
+import ProductTable, { Product } from '@/components/ProductTable';
 import AlertBanner from '@/components/AlertBanner';
 import { Package, AlertTriangle, RefreshCw, Search } from 'lucide-react';
-
-interface Product {
-  id: number;
-  name: string;
-  sku: string;
-  category: string;
-  price: number;
-  quantity: number;
-  reorder_level: number;
-  supplier: string;
-}
 
 const CATEGORIES = ['All', 'Electronics', 'Clothing', 'Groceries', 'Beauty', 'Books', 'Home & Kitchen', 'Sports', 'Personal Care'];
 
@@ -155,6 +144,7 @@ export default function InventoryPage() {
                 })
           }
           loading={loading}
+          onUpdated={load}
         />
 
         {activeTab === 'all' && !loading && (

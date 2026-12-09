@@ -104,6 +104,68 @@ class TestInventoryEndpoints:
         response = client.get("/inventory/products/99999", headers=auth_headers)
         assert response.status_code == 404
 
+    def test_update_product_price_and_cost_syncs_downstream(self, client, auth_headers, db, sample_product):
+        from backend.models.promotion import Promotion, PromotionStatus
+        from backend.models.purchase_order import PurchaseOrder, PurchaseOrderStatus
+
+        # Below-cost selling price is blocked
+        bad = client.patch(
+            f"/inventory/products/{sample_product.id}",
+            headers=auth_headers,
+            json={"price": 50000.0, "cost_price": 65000.0},
+        )
+        assert bad.status_code == 400
+
+        # Create an active 20% promo (85k -> 68k) and a pending PO (qty 2 @ 65k = 130k)
+        promo = Promotion(
+            product_id=sample_product.id,
+            discount_pct=20.0,
+            original_price=85000.0,
+            promo_price=68000.0,
+            start_date="2026-12-01",
+            end_date="2026-12-31",
+            status=PromotionStatus.active,
+        )
+        po = PurchaseOrder(
+            order_number="PO-SYNC-TEST",
+            product_id=sample_product.id,
+            quantity=2,
+            unit_cost=65000.0,
+            total_cost=130000.0,
+            supplier="Samsung Pakistan",
+            status=PurchaseOrderStatus.pending,
+        )
+        db.add_all([promo, po])
+        db.commit()
+
+        try:
+            # Raise cost_price to 72k (promo 68k < 72k -> auto-expires; pending PO -> 2 * 72k = 144k)
+            ok = client.patch(
+                f"/inventory/products/{sample_product.id}",
+                headers=auth_headers,
+                json={"cost_price": 72000.0, "price": 86000.0},
+            )
+            assert ok.status_code == 200
+            assert ok.json()["cost_price"] == 72000.0
+            assert ok.json()["price"] == 86000.0
+
+            db.expire_all()
+            refreshed_promo = db.query(Promotion).filter(Promotion.id == promo.id).first()
+            refreshed_po = db.query(PurchaseOrder).filter(PurchaseOrder.id == po.id).first()
+            assert refreshed_promo.status == PromotionStatus.expired
+            assert refreshed_promo.original_price == 86000.0
+            assert refreshed_po.unit_cost == 72000.0
+            assert refreshed_po.total_cost == 144000.0
+
+            # Dashboard KPIs reflect the updated inventory cost & retail value
+            kpis = client.get("/dashboard/kpis", headers=auth_headers).json()
+            assert kpis["inventory_cost_value_pkr"] >= 72000.0 * sample_product.quantity
+            assert kpis["inventory_retail_value_pkr"] >= 86000.0 * sample_product.quantity
+        finally:
+            db.query(Promotion).filter(Promotion.id == promo.id).delete()
+            db.query(PurchaseOrder).filter(PurchaseOrder.id == po.id).delete()
+            db.commit()
+
 
 class TestAccountingEndpoints:
 
@@ -145,6 +207,8 @@ class TestDashboardEndpoints:
         assert "total_products" in data
         assert "low_stock_alerts" in data
         assert "monthly_revenue_pkr" in data
+        assert "inventory_cost_value_pkr" in data
+        assert "inventory_retail_value_pkr" in data
         assert "total_customers" in data
 
     def test_health_endpoint(self, client):

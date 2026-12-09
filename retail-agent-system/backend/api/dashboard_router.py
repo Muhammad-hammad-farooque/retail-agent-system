@@ -48,6 +48,12 @@ def get_kpis(db: Session = Depends(get_db), _: User = Depends(get_current_user))
     low_stock = db.query(func.count(Product.id)).filter(
         Product.is_active == True, Product.quantity <= Product.reorder_level
     ).scalar()
+    inventory_cost_value = db.query(
+        func.sum(Product.cost_price * Product.quantity)
+    ).filter(Product.is_active == True).scalar() or 0.0
+    inventory_retail_value = db.query(
+        func.sum(Product.price * Product.quantity)
+    ).filter(Product.is_active == True).scalar() or 0.0
 
     monthly_revenue = db.query(func.sum(Invoice.net_amount)).filter(
         Invoice.status == InvoiceStatus.paid,
@@ -73,6 +79,8 @@ def get_kpis(db: Session = Depends(get_db), _: User = Depends(get_current_user))
     return {
         "total_products": total_products,
         "low_stock_alerts": low_stock,
+        "inventory_cost_value_pkr": round(inventory_cost_value, 2),
+        "inventory_retail_value_pkr": round(inventory_retail_value, 2),
         "monthly_revenue_pkr": round(monthly_revenue, 2),
         "weekly_revenue_pkr": round(weekly_revenue, 2),
         "total_customers": total_customers,
@@ -119,7 +127,18 @@ def get_daily_revenue(
         .all()
     )
 
+    profit_results = (
+        db.query(
+            cast(Sale.sale_date, Date).label("day"),
+            func.sum(Sale.profit).label("profit"),
+        )
+        .filter(Sale.sale_date >= since)
+        .group_by(cast(Sale.sale_date, Date))
+        .all()
+    )
+
     revenue_map = {str(r.day): {"revenue": round(r.revenue, 2), "count": r.count} for r in results}
+    profit_map = {str(r.day): round(r.profit or 0.0, 2) for r in profit_results}
 
     output = []
     for i in range(days - 1, -1, -1):
@@ -129,6 +148,7 @@ def get_daily_revenue(
             "date": key,
             "label": d.strftime("%d/%m"),
             "revenue": revenue_map.get(key, {}).get("revenue", 0),
+            "profit": profit_map.get(key, 0),
             "count": revenue_map.get(key, {}).get("count", 0),
         })
 

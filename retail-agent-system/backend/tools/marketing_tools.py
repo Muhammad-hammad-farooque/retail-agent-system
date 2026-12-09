@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import func
 from agents import function_tool
 from ..database import SessionLocal
+from ..pricing import sync_product_price_changes
 from ..models.product import Product
 from ..models.sale import Sale
 from ..models.promotion import Promotion, PromotionStatus
@@ -90,6 +91,7 @@ def update_price(product_id: int, new_price: float) -> str:
             )
         old_price = product.price
         product.price = new_price
+        sync_product_price_changes(db, product)
         db.commit()
         change_pct = ((new_price - old_price) / old_price) * 100
         return (

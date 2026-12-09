@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from typing import Optional
 from agents import function_tool
 from ..database import SessionLocal
+from ..pricing import sync_product_price_changes
 from ..search_utils import MAX_SEARCH_RESULTS, normalize_search_text, product_search_filter, text_search_filter
 from ..tax import PAYMENT_METHODS, normalize_payment_method, sst_rate, tax_label
 from ..models.product import Product
@@ -629,13 +630,20 @@ def update_price(product_id: int, new_price: float) -> str:
             )
         old_price = product.price
         product.price = new_price
+        synced = sync_product_price_changes(db, product)
         db.commit()
         change_pct = ((new_price - old_price) / old_price) * 100
+        notes = []
+        if synced["promos_updated"]:
+            notes.append(f"{synced['promos_updated']} active promotion(s) recalculated.")
+        if synced["promos_expired"]:
+            notes.append(f"{synced['promos_expired']} promotion(s) auto-expired (would fall below cost).")
+        extra = ("\nSync      : " + " ".join(notes)) if notes else ""
         return (
             f"Price Updated: {product.name}\n"
             f"Old Price : Rs.{old_price:,.0f}\n"
             f"New Price : Rs.{new_price:,.0f}\n"
-            f"Change    : {change_pct:+.1f}%"
+            f"Change    : {change_pct:+.1f}%{extra}"
         )
     except Exception as e:
         db.rollback()
@@ -970,10 +978,22 @@ def update_product_details(
             product.category = canonical_cat
             changes.append(f"Category      : {old_cat} → {canonical_cat}")
 
+        sync_note = ""
+        if cost_price is not None:
+            synced = sync_product_price_changes(db, product)
+            parts = []
+            if synced["pos_updated"]:
+                parts.append(f"{synced['pos_updated']} pending PO(s) recalculated")
+            if synced["promos_expired"]:
+                parts.append(f"{synced['promos_expired']} promotion(s) expired (below new cost)")
+            if parts:
+                sync_note = "\nSync          : " + "; ".join(parts)
+
         db.commit()
         return (
             f"Product Updated: {product.name} (SKU: {product.sku})\n"
             + "\n".join(changes)
+            + sync_note
             + warning
         )
     except Exception as e:
