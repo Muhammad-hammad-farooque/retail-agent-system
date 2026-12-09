@@ -2,12 +2,336 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ============================================================
+   Theme tokens — "Fresh Green" (light) and "Deep Forest" (dark)
+   Values are space-separated RGB triplets so Tailwind can apply
+   alpha (see tailwind.config.ts). The dark theme is deep green,
+   not black.
+   ============================================================ */
+:root {
+  color-scheme: light;
+
+  /* brand — green */
+  --brand-50: 240 250 243;
+  --brand-100: 220 243 227;
+  --brand-200: 189 231 203;
+  --brand-300: 143 211 168;
+  --brand-400: 88 185 127;
+  --brand-500: 47 158 98;
+  --brand-600: 28 132 80;
+  --brand-700: 23 107 66;
+  --brand-800: 20 85 53;
+  --brand-900: 16 68 43;
+  --brand-950: 10 45 28;
+
+  /* ash — green-tinted neutrals (50 = lightest surface … 900 = ink) */
+  --ash-50: 245 250 246;
+  --ash-100: 230 240 233;
+  --ash-200: 211 226 216;
+  --ash-300: 169 191 176;
+  --ash-400: 127 154 136;
+  --ash-500: 95 122 105;
+  --ash-600: 74 99 84;
+  --ash-700: 54 73 61;
+  --ash-800: 36 54 43;
+  --ash-900: 20 36 27;
+  --ash-950: 12 24 17;
+
+  --surface: 255 255 255;
+  --surface-rgb: 255 255 255; /* alias for CSS modules that redefine --surface */
+  --shadow: 16 68 43;
+
+  --page-bg: 243 247 244;
+
+  /* chart helpers (full colours, used by recharts props) */
+  --chart-grid: #dbe8df;
+  --chart-axis: #4a6354;
+  --chart-tooltip-bg: #ffffff;
+  --chart-tooltip-border: #d3e2d8;
+}
+
+.dark {
+  color-scheme: dark;
+
+  /* In dark mode the ramps are inverted: low numbers are deep-green
+     surfaces, high numbers are light text. */
+  --brand-50: 17 58 42;
+  --brand-100: 22 77 54;
+  --brand-200: 31 102 70;
+  --brand-300: 44 134 91;
+  --brand-400: 62 168 114;
+  --brand-500: 78 194 134;
+  --brand-600: 28 132 80;
+  --brand-700: 128 219 165;
+  --brand-800: 165 235 195;
+  --brand-900: 205 246 222;
+  --brand-950: 232 252 240;
+
+  --ash-50: 18 44 33;
+  --ash-100: 24 56 42;
+  --ash-200: 36 78 59;
+  --ash-300: 62 110 86;
+  --ash-400: 100 148 123;
+  --ash-500: 140 182 158;
+  --ash-600: 176 208 190;
+  --ash-700: 200 224 210;
+  --ash-800: 222 238 229;
+  --ash-900: 240 248 243;
+  --ash-950: 248 252 250;
+
+  --surface: 16 46 34;
+  --surface-rgb: 16 46 34;
+  --shadow: 0 0 0;
+
+  --page-bg: 10 33 24;
+
+  --chart-grid: #1f4535;
+  --chart-axis: #a9cdb9;
+  --chart-tooltip-bg: #123a2a;
+  --chart-tooltip-border: #24523f;
+}
+
 * {
   box-sizing: border-box;
 }
 
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
 body {
   margin: 0;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, sans-serif;
-  background-color: #faf8fa;
+  min-height: 100vh;
+  min-height: 100dvh;
+  font-family: var(--font-sans), 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  color: rgb(var(--ash-900));
+  background-color: rgb(var(--page-bg));
+  transition: background-color 0.35s ease, color 0.35s ease;
+}
+
+::selection {
+  background: rgb(var(--brand-300) / 0.5);
+}
+
+/* Themed scrollbars: slim, green-tinted, no arrow buttons. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(var(--brand-400) / 0.45) transparent;
+}
+*::-webkit-scrollbar { width: 8px; height: 8px; }
+*::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+*::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-thumb {
+  background: rgb(var(--brand-400) / 0.45);
+  border-radius: 99px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+*::-webkit-scrollbar-thumb:hover { background: rgb(var(--brand-500) / 0.75); background-clip: padding-box; }
+
+/* Sidebar / panels: scrollbar stays invisible until you hover the area. */
+.scroll-auto { scrollbar-color: transparent transparent; }
+.scroll-auto:hover { scrollbar-color: rgb(var(--brand-400) / 0.5) transparent; }
+.scroll-auto::-webkit-scrollbar { width: 6px; }
+.scroll-auto::-webkit-scrollbar-thumb { background: transparent; background-clip: padding-box; }
+.scroll-auto:hover::-webkit-scrollbar-thumb { background: rgb(var(--brand-400) / 0.5); background-clip: padding-box; }
+
+/* Smooth theme switch for surfaces and text */
+.theme-fade,
+.theme-fade * {
+  transition: background-color 0.3s ease, border-color 0.3s ease, color 0.3s ease, fill 0.3s ease,
+    stroke 0.3s ease;
+}
+
+/* Card / panel surface: solid and flat. (Class name kept from the earlier
+   translucent design so no page needs touching.) */
+.glass {
+  background-color: rgb(var(--surface));
+}
+
+/* ============================================================
+   Dark-mode remap for the status colours used across the app
+   (emerald = success, amber = warning, red = danger). Keeps the
+   same meaning but reads correctly on deep green surfaces.
+   ============================================================ */
+.dark .bg-emerald-50 { background-color: rgb(16 185 129 / 0.12); }
+.dark .bg-emerald-100 { background-color: rgb(16 185 129 / 0.2); }
+.dark .border-emerald-100,
+.dark .border-emerald-200 { border-color: rgb(52 211 153 / 0.3); }
+.dark .text-emerald-700,
+.dark .text-emerald-800,
+.dark .text-emerald-900 { color: rgb(110 231 183); }
+
+.dark .bg-amber-50 { background-color: rgb(245 158 11 / 0.12); }
+.dark .bg-amber-100 { background-color: rgb(245 158 11 / 0.2); }
+.dark .border-amber-100,
+.dark .border-amber-200 { border-color: rgb(251 191 36 / 0.3); }
+.dark .text-amber-700,
+.dark .text-amber-800,
+.dark .text-amber-900 { color: rgb(252 211 77); }
+
+.dark .bg-red-50 { background-color: rgb(239 68 68 / 0.12); }
+.dark .bg-red-100 { background-color: rgb(239 68 68 / 0.2); }
+.dark .border-red-100,
+.dark .border-red-200 { border-color: rgb(248 113 113 / 0.32); }
+.dark .text-red-700,
+.dark .text-red-800,
+.dark .text-red-900 { color: rgb(252 165 165); }
+
+.dark input,
+.dark select,
+.dark textarea {
+  color: rgb(var(--ash-900));
+}
+.dark select {
+  background-color: rgb(var(--ash-100));
+}
+.dark select option {
+  background-color: rgb(var(--surface));
+  color: rgb(var(--ash-900));
+}
+.dark input::placeholder,
+.dark textarea::placeholder {
+  color: rgb(var(--ash-500));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+
+/* ============================================================
+   Motion
+   ============================================================ */
+@keyframes page-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: none; }
+}
+.animate-page { animation: page-in 0.3s ease-out both; }
+
+/* progress / ranking bars grow in from the left */
+@keyframes grow-x { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.bar-grow { transform-origin: left center; animation: grow-x 1s cubic-bezier(0.22, 1, 0.36, 1) 0.15s both; }
+
+/* gentle staggered entrance for sibling cards */
+.animate-fade-up:nth-child(1) { animation-delay: 0ms; }
+.animate-fade-up:nth-child(2) { animation-delay: 70ms; }
+.animate-fade-up:nth-child(3) { animation-delay: 140ms; }
+.animate-fade-up:nth-child(4) { animation-delay: 210ms; }
+.animate-fade-up:nth-child(5) { animation-delay: 280ms; }
+.animate-fade-up:nth-child(6) { animation-delay: 350ms; }
+
+/* shimmering skeleton for loading states */
+@keyframes shimmer { 100% { transform: translateX(100%); } }
+.skeleton { position: relative; overflow: hidden; background: rgb(var(--ash-100) / 0.7); border-radius: 0.9rem; }
+.skeleton::after {
+  content: ''; position: absolute; inset: 0; transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.45), transparent);
+  animation: shimmer 1.4s infinite;
+}
+.dark .skeleton::after { background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.08), transparent); }
+
+/* tables inside glass cards */
+main table thead th { letter-spacing: 0.06em; }
+main table tbody tr { transition: background-color 0.15s ease; }
+main table tbody tr:hover { background-color: rgb(var(--brand-50) / 0.7); }
+
+main h1 { letter-spacing: -0.02em; }
+
+
+/* ============================================================
+   Theme switch: circular reveal (View Transitions API)
+   The animation itself is driven from ThemeProvider.tsx; these rules
+   switch off the browser's default cross-fade so only the reveal shows.
+   ============================================================ */
+html.theme-switching::view-transition-old(root),
+html.theme-switching::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+html.theme-switching::view-transition-old(root) { z-index: 1; }
+html.theme-switching::view-transition-new(root) { z-index: 2; }
+
+/* No per-element colour transitions while the snapshot is being revealed,
+   otherwise the new theme would still be fading in inside the circle. */
+html.theme-switching,
+html.theme-switching *,
+html.theme-switching *::before,
+html.theme-switching *::after {
+  transition: none !important;
+}
+
+/* A list that can scroll on very short screens but never shows a scrollbar. */
+.no-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; width: 0; height: 0; }
+
+
+/* ============================================================
+   Phones (<768px): comfortable touch targets, no iOS input zoom,
+   tables shown as stacked cards. Desktop is untouched.
+   ============================================================ */
+@media (max-width: 767px) {
+  input:not([type='checkbox']):not([type='radio']),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+  main button { min-width: 44px; }
+  main button,
+  main select,
+  main input:not([type='checkbox']):not([type='radio']) {
+    min-height: 44px;
+  }
+  main .glass button[aria-label],
+  main a { min-height: 0; }
+  nav[aria-label='Primary'] a { min-height: 44px; }
+
+  /* tables → cards */
+  main table, main table tbody, main table tr, main table td { display: block; width: 100%; }
+  main table thead { display: none; }
+  main table tbody tr {
+    border: 1px solid rgb(var(--ash-200) / 0.8);
+    border-radius: 14px;
+    padding: 6px 14px;
+    margin-bottom: 10px;
+    background: rgb(var(--surface));
+  }
+  main table tbody tr:hover { background-color: rgb(var(--surface)); }
+  main table td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 8px 0 !important;
+    text-align: right;
+    max-width: none !important;
+    white-space: normal !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+    border-bottom: 1px solid rgb(var(--ash-100));
+    word-break: break-word;
+  }
+  main table td:last-child { border-bottom: 0; }
+  main table td[data-label]:not([data-label=''])::before {
+    content: attr(data-label);
+    flex: none;
+    max-width: 45%;
+    text-align: left;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: rgb(var(--ash-500));
+  }
+  main table td:empty { display: none; }
+  main table td[colspan] { justify-content: center; text-align: center; }
+  main .overflow-x-auto { overflow-x: visible; }
 }

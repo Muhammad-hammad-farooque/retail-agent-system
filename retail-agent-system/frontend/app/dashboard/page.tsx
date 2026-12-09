@@ -33,8 +33,8 @@ export default function DashboardPage() {
   useEffect(() => { load(); }, []);
 
   return (
-    <div className="p-8">
-      <div className="flex items-center justify-between mb-6">
+    <div className="p-4 sm:p-6 lg:p-8">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
         <div>
           <h1 className="text-2xl font-bold text-ash-800">Dashboard</h1>
           <p className="text-sm text-ash-600 mt-1">
@@ -59,14 +59,14 @@ export default function DashboardPage() {
       )}
 
       {loading ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+        <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3 sm:gap-4">
           {[...Array(5)].map((_, i) => (
-            <div key={i} className="bg-ash-100 rounded-xl h-28 animate-pulse" />
+            <div key={i} className="skeleton h-36" />
           ))}
         </div>
       ) : kpis ? (
         <>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 mb-8">
+          <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3 sm:gap-4 mb-8">
             <KpiCard
               title="Total Products"
               value={kpis.total_products}
@@ -105,7 +105,7 @@ export default function DashboardPage() {
           </div>
 
           {kpis.top_categories && kpis.top_categories.length > 0 && (
-            <div className="bg-white rounded-xl border border-ash-200 p-6">
+            <div className="glass rounded-2xl border border-ash-200/70 shadow-glass p-4 sm:p-6 animate-fade-up">
               <div className="flex items-center gap-2 mb-4">
                 <BarChart3 className="w-5 h-5 text-brand-700" />
                 <h2 className="text-base font-semibold text-ash-800">
@@ -124,9 +124,9 @@ export default function DashboardPage() {
                           Rs. {cat.revenue.toLocaleString()}
                         </span>
                       </div>
-                      <div className="bg-ash-100 rounded-full h-2">
+                      <div className="h-2 overflow-hidden rounded-full bg-ash-100">
                         <div
-                          className="bg-brand-600 h-2 rounded-full transition-all"
+                          className="bar-grow h-2 rounded-full bg-gradient-to-r from-brand-500 to-brand-700"
                           style={{ width: `${pct}%` }}
                         />
                       </div>

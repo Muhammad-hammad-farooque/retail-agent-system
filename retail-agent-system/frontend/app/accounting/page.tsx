@@ -101,9 +101,9 @@ export default function AccountingPage() {
   useEffect(() => { if (tab === 'purchases') loadPurchases(); }, [tab]);
 
   return (
-    <div className="p-8">
+    <div className="p-4 sm:p-6 lg:p-8">
       {/* Header */}
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
         <div>
           <h1 className="text-2xl font-bold text-ash-900">Accounting</h1>
           <p className="text-sm text-ash-600 mt-1">Sales invoices and vendor purchases</p>
@@ -123,7 +123,7 @@ export default function AccountingPage() {
           onClick={() => setTab('sales')}
           className={`px-5 py-2 rounded-md text-sm font-medium transition-colors ${
             tab === 'sales'
-              ? 'bg-white text-ash-900 shadow-sm'
+              ? 'bg-surface text-ash-900 shadow-sm'
               : 'text-ash-600 hover:text-ash-700'
           }`}
         >
@@ -133,7 +133,7 @@ export default function AccountingPage() {
           onClick={() => setTab('purchases')}
           className={`px-5 py-2 rounded-md text-sm font-medium transition-colors ${
             tab === 'purchases'
-              ? 'bg-white text-ash-900 shadow-sm'
+              ? 'bg-surface text-ash-900 shadow-sm'
               : 'text-ash-600 hover:text-ash-700'
           }`}
         >
@@ -195,7 +195,7 @@ export default function AccountingPage() {
             />
           </div>
 
-          <div className="bg-white rounded-xl border border-ash-100 p-6">
+          <div className="glass rounded-2xl border border-ash-200/70 shadow-glass p-4 sm:p-6 animate-fade-up">
             {salesLoading ? (
               <div className="flex items-center justify-center h-40 text-ash-500 text-sm">
                 Loading invoices...
@@ -298,7 +298,7 @@ export default function AccountingPage() {
             />
           </div>
 
-          <div className="bg-white rounded-xl border border-ash-100 p-6">
+          <div className="glass rounded-2xl border border-ash-200/70 shadow-glass p-4 sm:p-6 animate-fade-up">
             {purchasesLoading ? (
               <div className="flex items-center justify-center h-40 text-ash-500 text-sm">
                 Loading purchases...

@@ -5,30 +5,30 @@
    ============================================================ */
 
 .root {
-  --bg: #faf8fa;          /* ash-50   canvas */
-  --surface: #ffffff;
-  --line: #ded5e0;        /* ash-200  */
-  --line-soft: #ebe5ec;   /* ash-100  */
-  --ink: #460c34;         /* ash-900  */
-  --muted: #5b4f58;       /* ash-600  */
-  --placeholder: #72686f; /* ash-500  */
-  --brand: #8d4893;       /* brand-600 */
-  --brand-ink: #742279;   /* brand-700 */
-  --brand-deep: #5f0264;  /* brand-800 */
-  --brand-tint: #ebd7ef;  /* brand-100 */
-  --brand-tint-soft: #f7f0f9; /* brand-50 */
-  --brand-line: #d6b8db;  /* brand-200 */
-  --user-ink: #51084a;    /* brand-900 */
+  --bg: transparent;                 /* the shared canvas shows through */
+  --surface: rgb(var(--surface-rgb, 255 255 255));
+  --line: rgb(var(--ash-200));
+  --line-soft: rgb(var(--ash-100));
+  --ink: rgb(var(--ash-900));
+  --muted: rgb(var(--ash-600));
+  --placeholder: rgb(var(--ash-500));
+  --brand: rgb(var(--brand-600));
+  --brand-ink: rgb(var(--brand-700));
+  --brand-deep: rgb(var(--brand-800));
+  --brand-tint: rgb(var(--brand-100));
+  --brand-tint-soft: rgb(var(--brand-50));
+  --brand-line: rgb(var(--brand-200));
+  --user-ink: rgb(var(--brand-900));
 
   --grad: linear-gradient(90deg,
-    #c197c6 0%, #a770ad 24%, #8d4893 52%, #742279 78%, #5f0264 100%);
+    rgb(var(--brand-300)) 0%, rgb(var(--brand-400)) 30%, rgb(var(--brand-500)) 62%, rgb(var(--brand-600)) 100%);
 
   display: flex;
   flex-direction: column;
   /* AppShell's <main> sits in a min-h-screen flex row, so a percentage
      height has nothing to resolve against — pin to the viewport. */
-  height: 100vh;
-  height: 100dvh;
+  height: calc(100dvh - 56px);
+  height: calc(100dvh - 56px);
   min-height: 0;
   background: var(--bg);
   color: var(--ink);
@@ -138,9 +138,9 @@
 }
 
 .bubbleError {
-  background: #fef2f2;
-  border-color: #fecaca;
-  color: #b91c1c;
+  background: rgb(239 68 68 / 0.12);
+  border-color: rgb(248 113 113 / 0.4);
+  color: rgb(220 38 38);
 }
 
 .stamp { margin-top: 5px; font-size: 0.68rem; color: var(--muted); opacity: 0.75; }
@@ -180,162 +180,79 @@
 
 /* ---------------- Composer ---------------- */
 .composerWrap {
-  padding: 0 clamp(16px, 2.2vw, 34px) clamp(8px, 0.9vw, 14px);
+  padding: 0 clamp(16px, 2.2vw, 34px) clamp(10px, 1.1vw, 16px);
   display: flex;
-  justify-content: center;
-  isolation: isolate;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
   flex-shrink: 0;
 }
 
-/* No transform/filter/opacity here — the glow must stay behind this box. */
+/* One rounded box: the text field and a send button. The green focus ring is
+   drawn with box-shadow so nothing shifts when it appears. */
 .composer {
-  position: relative;
   width: 100%;
   max-width: 814px;
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  padding: 8px 8px 8px clamp(16px, 1.6vw, 22px);
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: clamp(14px, 1.32vw, 22px);
-  box-shadow: 0 1px 2px rgba(70, 12, 52, 0.05), 0 12px 32px -16px rgba(70, 12, 52, 0.28);
-  padding: clamp(14px, 1.5vw, 22px);
-  display: flex;
-  flex-direction: column;
-  gap: clamp(10px, 1.2vw, 16px);
+  border-radius: 26px;
+  box-shadow: 0 1px 2px rgb(var(--shadow) / 0.06), 0 14px 34px -18px rgb(var(--shadow) / 0.3);
+  transition: border-color 0.2s ease, box-shadow 0.25s ease;
 }
-
-.glow {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-  bottom: calc(-1 * clamp(3px, 0.35vw, 6px));
-  border-radius: inherit;
-  background: var(--grad);
-  filter: blur(0.4px);
-  opacity: 0.95;
-  z-index: -1;
-  pointer-events: none;
+.composer:focus-within {
+  border-color: var(--brand);
+  box-shadow:
+    0 0 0 4px rgb(var(--brand-500) / 0.16),
+    0 14px 34px -16px rgb(var(--brand-600) / 0.45);
 }
 
 .input {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   border: 0;
   outline: 0;
   resize: none;
   background: transparent;
   color: var(--ink);
   font: inherit;
-  font-size: clamp(0.92rem, 1.15vw, 1.1rem);
-  line-height: 1.45;
+  font-size: clamp(0.92rem, 1.1vw, 1.05rem);
+  line-height: 1.5;
+  padding: 9px 0;
   max-height: 180px;
   overflow-y: auto;
 }
 .input::placeholder { color: var(--placeholder); }
 .input:disabled { opacity: 0.55; }
 
-.controls { display: flex; align-items: center; gap: clamp(8px, 1.08vw, 18px); }
-
-.chip {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  color: var(--muted);
-  cursor: pointer;
-  transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease;
-}
-.chip:hover {
-  background: var(--brand-tint-soft);
-  border-color: var(--brand-line);
-  color: var(--brand-ink);
-}
-
-.chipRound {
-  width: clamp(38px, 3.23vw, 48px);
-  height: clamp(38px, 3.23vw, 48px);
-  border-radius: 50%;
-  flex: none;
-}
-.chipRound svg { width: 45%; height: 45%; }
-
-.chipPill {
-  height: clamp(38px, 3.23vw, 48px);
-  border-radius: 999px;
-  padding: 0 clamp(12px, 1.4vw, 20px);
-  gap: 8px;
-  font-size: clamp(0.85rem, 1.05vw, 1rem);
-  white-space: nowrap;
-}
-.chipPill svg { width: 1.05em; height: 1.05em; flex: none; }
-
-.chipOn {
-  background: var(--brand-tint);
-  border-color: var(--brand-line);
-  color: var(--brand-deep);
-  font-weight: 500;
-}
-
-.spacer { flex: 1; }
-
-.mic {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--muted);
-  width: clamp(38px, 3.23vw, 48px);
-  height: clamp(38px, 3.23vw, 48px);
-  flex: none;
-  cursor: pointer;
-  background: none;
-  border: 0;
-  border-radius: 50%;
-  transition: color 0.18s ease, background 0.18s ease;
-}
-.mic:hover { color: var(--brand-ink); background: var(--brand-tint-soft); }
-.mic svg { width: 52%; height: 52%; }
-
 .send {
-  --send-ring: clamp(1.4px, 0.12vw, 2px);
-  position: relative;
-  width: clamp(40px, 3.35vw, 50px);
-  height: clamp(40px, 3.35vw, 50px);
+  width: 42px;
+  height: 42px;
   flex: none;
-  border-radius: 50%;
-  padding: var(--send-ring);
-  background: var(--grad);
-  display: flex;
+  display: grid;
+  place-items: center;
   border: 0;
-  cursor: pointer;
-  transition: filter 0.18s ease, transform 0.12s ease, opacity 0.18s ease;
-}
-.send::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: var(--grad);
-  animation: sweep 10s linear infinite;
-}
-.sendInner {
-  position: relative;
-  z-index: 1;
-  flex: 1;
   border-radius: 50%;
-  background: var(--surface);
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  cursor: pointer;
+  color: #fff;
+  background: linear-gradient(135deg, rgb(var(--brand-500)), rgb(var(--brand-700)));
+  box-shadow: 0 8px 18px -8px rgb(var(--brand-600) / 0.7);
+  transition: transform 0.15s ease, filter 0.18s ease, opacity 0.18s ease, box-shadow 0.18s ease;
 }
-.sendInner svg { width: 44%; height: 44%; }
-.send:hover:not(:disabled) { filter: brightness(1.06); }
-.send:active:not(:disabled) { transform: scale(0.95); }
-.send:disabled { opacity: 0.4; cursor: not-allowed; }
+.send svg { width: 20px; height: 20px; }
+.send:hover:not(:disabled) { filter: brightness(1.08); transform: translateY(-1px); }
+.send:active:not(:disabled) { transform: scale(0.94); }
+.send:focus-visible { outline: 2px solid rgb(var(--brand-300)); outline-offset: 2px; }
+.send:disabled { opacity: 0.35; cursor: not-allowed; box-shadow: none; }
 
-/* The ring light travels; the button body never moves. */
-@keyframes sweep {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
+.hint {
+  margin: 0;
+  font-size: 0.72rem;
+  color: var(--placeholder);
+  letter-spacing: 0.01em;
 }
 
 /* ---------------- Entrance ---------------- */
@@ -358,12 +275,10 @@
 
 @media (max-width: 680px) {
   .bubble { max-width: 86%; }
-  .chipRound, .mic { width: 42px; height: 42px; }
-  .chipPill { height: 42px; }
+  .hint { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .send::before,
   .spinner {
     animation: none;
   }
@@ -374,3 +289,15 @@
     transform: none;
   }
 }
+
+/* glass panels so the retail canvas stays visible behind the chat */
+
+/* mobile top bar in the app shell is 56px tall */
+@media (max-width: 767px) {
+  .root { height: calc(100dvh - 56px); }
+}
+
+.suggestion { transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease; }
+.suggestion:hover { transform: translateY(-2px); box-shadow: 0 8px 20px -10px rgb(var(--brand-600) / 0.5); }
+.msg { animation: msgIn 0.4s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes msgIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }

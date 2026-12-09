@@ -57,8 +57,8 @@ export default function ComplaintsPage() {
   };
 
   return (
-    <div className="p-8">
-      <div className="flex items-center justify-between mb-6">
+    <div className="p-4 sm:p-6 lg:p-8">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
         <div>
           <h1 className="text-2xl font-bold text-ash-900">Complaints</h1>
           <p className="text-sm text-ash-600 mt-1">Customer complaints — resolving sends email automatically</p>
@@ -73,7 +73,7 @@ export default function ComplaintsPage() {
       </div>
 
       {/* Status filter */}
-      <div className="flex gap-2 mb-5">
+      <div className="flex flex-wrap gap-2 mb-5">
         {['', ...STATUS_OPTIONS].map((s) => (
           <button
             key={s || 'all'}
@@ -81,7 +81,7 @@ export default function ComplaintsPage() {
             className={`px-3 py-1.5 rounded-full text-xs font-medium capitalize transition-colors ${
               statusFilter === s
                 ? 'bg-brand-600 text-white'
-                : 'bg-white text-ash-600 border border-ash-200 hover:border-brand-300'
+                : 'bg-surface text-ash-600 border border-ash-200 hover:border-brand-300'
             }`}
           >
             {s ? s.replace('_', ' ') : 'All'}
@@ -89,7 +89,7 @@ export default function ComplaintsPage() {
         ))}
       </div>
 
-      <div className="bg-white rounded-xl border border-ash-100 p-6">
+      <div className="glass rounded-2xl border border-ash-200/70 shadow-glass p-4 sm:p-6 animate-fade-up">
         {loading ? (
           <div className="flex items-center justify-center h-40 text-ash-500 text-sm">Loading complaints...</div>
         ) : complaints.length === 0 ? (
@@ -134,7 +134,7 @@ export default function ComplaintsPage() {
                         value={c.status}
                         disabled={updating === c.id || c.status === 'resolved'}
                         onChange={(e) => handleStatusChange(c.id, e.target.value)}
-                        className="text-xs border border-ash-200 rounded-lg px-2 py-1.5 bg-white text-ash-700 focus:outline-none focus:ring-2 focus:ring-brand-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="text-xs border border-ash-200 rounded-lg px-2 py-1.5 bg-surface text-ash-700 focus:outline-none focus:ring-2 focus:ring-brand-500 disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         {STATUS_OPTIONS.map((s) => (
                           <option key={s} value={s}>{s.replace('_', ' ')}</option>

@@ -2,8 +2,8 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import {
-  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend,
-  ResponsiveContainer, Cell, PieChart, Pie,
+  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
+  ResponsiveContainer, Cell, PieChart, Pie, Legend,
 } from 'recharts';
 import {
   getSalesToday, getDailyRevenue, getRecentTransactions,
@@ -22,8 +22,21 @@ interface Kpis         { monthly_revenue_pkr: number; weekly_revenue_pkr: number
 interface TopProduct   { name: string; category: string; units_sold: number; revenue: number }
 interface ProfitSummary { today_profit: number; avg_order_value: number; payment_breakdown: { method: string; count: number; revenue: number }[] }
 
-const COLORS = ['#3b82f6','#10b981','#f59e0b','#ef4444','#8b5cf6','#06b6d4','#f97316','#84cc16'];
-const PIE_COLORS = ['#3b82f6','#10b981','#f59e0b','#ef4444','#8b5cf6'];
+// Green-led chart palette: readable on both the light and the deep-green dark theme.
+const COLORS = ['#2fa36b','#f2b01e','#2bb3c0','#8bc34a','#7c83e8','#ef6b5b','#f58a3a','#16a085'];
+const PIE_COLORS = ['#2fa36b','#f2b01e','#2bb3c0','#8bc34a','#7c83e8'];
+const BAR_COLOR = '#34b57a';
+
+// Theme-aware chart chrome (values come from CSS variables in globals.css).
+const fmtAxis = (v: number) => (Math.abs(v) >= 1000 ? `${(v / 1000).toFixed(v % 1000 === 0 ? 0 : 1)}k` : `${v}`);
+const AXIS_TICK = { fontSize: 10, fill: 'var(--chart-axis)' };
+const TOOLTIP_STYLE = {
+  background: 'var(--chart-tooltip-bg)',
+  border: '1px solid var(--chart-tooltip-border)',
+  borderRadius: 10,
+  color: 'var(--chart-axis)',
+  fontSize: 12,
+};
 
 const PAYMENT_METHODS = ['All', 'Cash', 'Card', 'Online'];
 const DAY_OPTIONS = [
@@ -120,7 +133,7 @@ export default function SalesDashboardPage() {
       value: salesToday?.count ?? 0,
       sub: `Rs. ${(salesToday?.revenue ?? 0).toLocaleString()} revenue`,
       icon: ShoppingBag,
-      bg: 'bg-brand-50 border-brand-100',
+      bg: 'border-brand-200/80 from-brand-100/70',
       text: 'text-brand-700',
       val: 'text-brand-800',
     },
@@ -129,7 +142,7 @@ export default function SalesDashboardPage() {
       value: `Rs. ${(salesToday?.revenue ?? 0).toLocaleString()}`,
       sub: 'Paid invoices only',
       icon: DollarSign,
-      bg: 'bg-emerald-50 border-emerald-100',
+      bg: 'border-emerald-200/80 from-emerald-100/70 dark:from-emerald-500/15',
       text: 'text-emerald-700',
       val: 'text-emerald-800',
     },
@@ -138,7 +151,7 @@ export default function SalesDashboardPage() {
       value: `Rs. ${(profitSummary?.today_profit ?? 0).toLocaleString()}`,
       sub: 'After cost deduction',
       icon: TrendingDown,
-      bg: 'bg-emerald-50 border-emerald-100',
+      bg: 'border-emerald-200/80 from-emerald-100/70 dark:from-emerald-500/15',
       text: 'text-emerald-700',
       val: 'text-emerald-800',
     },
@@ -147,7 +160,7 @@ export default function SalesDashboardPage() {
       value: `Rs. ${(profitSummary?.avg_order_value ?? 0).toLocaleString()}`,
       sub: 'Today\'s invoices',
       icon: Receipt,
-      bg: 'bg-brand-50 border-brand-100',
+      bg: 'border-brand-200/80 from-brand-100/70',
       text: 'text-brand-700',
       val: 'text-brand-800',
     },
@@ -156,7 +169,7 @@ export default function SalesDashboardPage() {
       value: `Rs. ${(kpis?.weekly_revenue_pkr ?? 0).toLocaleString()}`,
       sub: 'Last 7 days',
       icon: TrendingUp,
-      bg: 'bg-brand-50 border-brand-100',
+      bg: 'border-brand-200/80 from-brand-100/70',
       text: 'text-brand-700',
       val: 'text-brand-800',
     },
@@ -165,16 +178,16 @@ export default function SalesDashboardPage() {
       value: `Rs. ${(kpis?.monthly_revenue_pkr ?? 0).toLocaleString()}`,
       sub: 'This month',
       icon: Receipt,
-      bg: 'bg-amber-50 border-amber-100',
+      bg: 'border-amber-200/80 from-amber-100/70 dark:from-amber-500/15',
       text: 'text-amber-700',
       val: 'text-amber-800',
     },
   ];
 
   return (
-    <div className="p-8">
+    <div className="p-4 sm:p-6 lg:p-8">
       {/* Header */}
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
         <div>
           <h1 className="text-2xl font-bold text-ash-900">Sales Dashboard</h1>
           <p className="text-sm text-ash-600 mt-1">Live sales overview</p>
@@ -205,59 +218,83 @@ export default function SalesDashboardPage() {
 
       {loading ? (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
-          {[...Array(6)].map((_, i) => <div key={i} className="bg-ash-100 rounded-xl h-28 animate-pulse" />)}
+          {[...Array(6)].map((_, i) => <div key={i} className="skeleton h-28" />)}
         </div>
       ) : (
         <>
           {/* KPI Cards — 6 cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4 mb-8">
+          <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3 sm:gap-4 mb-8">
             {kpiCards.map(({ label, value, sub, icon: Icon, bg, text, val }) => (
-              <div key={label} className={`${bg} border rounded-xl p-5`}>
-                <div className="flex items-center gap-2 mb-3">
-                  <Icon className={`w-5 h-5 ${text}`} />
-                  <span className={`text-sm font-medium ${text}`}>{label}</span>
+              <div
+                key={label}
+                className={`glass group animate-fade-up rounded-2xl border bg-gradient-to-br to-transparent p-5 shadow-glass transition-all duration-300 hover:-translate-y-1 hover:shadow-glow ${bg}`}
+              >
+                <div className="mb-3 flex items-center gap-2">
+                  <span className={`grid h-8 w-8 place-items-center rounded-lg bg-surface/70 shadow-sm transition-transform duration-300 group-hover:scale-110 ${text}`}>
+                    <Icon className="h-4 w-4" />
+                  </span>
+                  <span className={`text-xs font-semibold uppercase tracking-wide ${text}`}>{label}</span>
                 </div>
-                <div className={`text-xl font-bold ${val}`}>{value}</div>
-                <div className={`text-xs ${text} mt-1 opacity-80`}>{sub}</div>
+                <div className={`text-xl font-bold tracking-tight ${val}`}>{value}</div>
+                <div className="mt-1 text-xs text-ash-500">{sub}</div>
               </div>
             ))}
           </div>
 
-          {/* Row 2: Daily Revenue + Payment Method Pie */}
+          {/* Row 2: Daily Revenue & Profit + Payment Method Pie */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
             {/* Daily Revenue & Profit with day-range dropdown */}
-            <div className="bg-white rounded-xl border border-ash-100 p-6">
+            <div className="glass rounded-2xl border border-ash-200/70 shadow-glass p-4 sm:p-6 animate-fade-up">
               <div className="flex items-center justify-between mb-4">
                 <h2 className="text-base font-semibold text-ash-800">Daily Revenue & Profit</h2>
                 <select
                   value={dayRange}
                   onChange={e => setDayRange(Number(e.target.value))}
-                  className="text-xs border border-ash-200 rounded-lg px-2 py-1 text-ash-600 focus:outline-none focus:ring-2 focus:ring-brand-300"
+                  className="rounded-lg border border-ash-200 bg-surface/70 px-2.5 py-1.5 text-xs font-medium text-ash-700 transition focus:outline-none focus:ring-2 focus:ring-brand-400"
                 >
                   {DAY_OPTIONS.map(o => (
                     <option key={o.value} value={o.value}>{o.label}</option>
                   ))}
                 </select>
               </div>
-              {daily.length === 0 ? (
-                <div className="flex items-center justify-center h-48 text-ash-500 text-sm">No data</div>
+              {daily.length === 0 || daily.every((d) => !d.revenue) ? (
+                <div className="flex h-48 flex-col items-center justify-center gap-2 text-center">
+                  <span className="grid h-12 w-12 place-items-center rounded-2xl bg-brand-100 text-brand-700"><TrendingUp className="h-6 w-6" /></span>
+                  <p className="text-sm font-medium text-ash-700">No revenue recorded in this period</p>
+                  <p className="text-xs text-ash-500">Sales will appear here as invoices are paid.</p>
+                </div>
               ) : (
                 <ResponsiveContainer width="100%" height={220}>
-                  <BarChart data={daily} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
-                    <XAxis dataKey="label" tick={{ fontSize: 10 }} />
-                    <YAxis tick={{ fontSize: 10 }} tickFormatter={(v) => `${(v/1000).toFixed(0)}k`} />
-                    <Tooltip formatter={(v, name) => [`Rs. ${(v as number ?? 0).toLocaleString()}`, name === 'profit' ? 'Profit' : 'Revenue']} />
-                    <Legend wrapperStyle={{ fontSize: 11 }} />
-                    <Bar dataKey="revenue" name="Revenue" fill="#3b82f6" radius={[4, 4, 0, 0]} />
-                    <Bar dataKey="profit" name="Profit" fill="#10b981" radius={[4, 4, 0, 0]} />
+                  <BarChart data={daily} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                    <defs>
+                      <linearGradient id="gradRevenue" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="#58c08a" />
+                        <stop offset="100%" stopColor="#1c8450" />
+                      </linearGradient>
+                      <linearGradient id="gradProfit" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="#4ec9d6" />
+                        <stop offset="100%" stopColor="#2bb3c0" />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" vertical={false} />
+                    <XAxis dataKey="label" tick={AXIS_TICK} axisLine={false} tickLine={false} />
+                    <YAxis tick={AXIS_TICK} tickFormatter={fmtAxis} axisLine={false} tickLine={false} width={40} />
+                    <Tooltip
+                      cursor={{ fill: 'rgb(var(--brand-500) / 0.1)' }}
+                      contentStyle={TOOLTIP_STYLE}
+                      itemStyle={{ color: 'var(--chart-axis)' }}
+                      formatter={(v, name) => [`Rs. ${(v as number ?? 0).toLocaleString()}`, name === 'profit' ? 'Profit' : 'Revenue']}
+                    />
+                    <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 12, color: 'var(--chart-axis)' }} />
+                    <Bar dataKey="revenue" name="Revenue" fill="url(#gradRevenue)" radius={[6, 6, 0, 0]} animationDuration={900} />
+                    <Bar dataKey="profit" name="Profit" fill="url(#gradProfit)" radius={[6, 6, 0, 0]} animationDuration={900} />
                   </BarChart>
                 </ResponsiveContainer>
               )}
             </div>
 
             {/* Payment Method Pie */}
-            <div className="bg-white rounded-xl border border-ash-100 p-6">
+            <div className="glass rounded-2xl border border-ash-200/70 shadow-glass p-4 sm:p-6 animate-fade-up">
               <h2 className="text-base font-semibold text-ash-800 mb-4">Payment Methods</h2>
               {!profitSummary?.payment_breakdown?.length ? (
                 <div className="flex items-center justify-center h-48 text-ash-500 text-sm">No data</div>
@@ -269,46 +306,54 @@ export default function SalesDashboardPage() {
                       dataKey="revenue"
                       nameKey="method"
                       cx="50%"
-                      cy="50%"
+                      cy="46%"
+                      innerRadius={52}
                       outerRadius={80}
-                      label={({ method, percent }) => `${method} ${((percent ?? 0) * 100).toFixed(0)}%`}
-                      labelLine={false}
+                      paddingAngle={3}
+                      cornerRadius={6}
+                      stroke="none"
+                      animationDuration={900}
                     >
                       {profitSummary.payment_breakdown.map((_, i) => (
                         <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />
                       ))}
                     </Pie>
-                    <Tooltip formatter={(v) => `Rs. ${(v as number ?? 0).toLocaleString()}`} />
+                    <Tooltip contentStyle={TOOLTIP_STYLE} itemStyle={{ color: 'var(--chart-axis)' }} formatter={(v) => `Rs. ${(v as number ?? 0).toLocaleString()}`} />
+                    <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 12, color: 'var(--chart-axis)' }} />
                   </PieChart>
                 </ResponsiveContainer>
               )}
             </div>
           </div>
 
-          {/* Row 3: Category Revenue + Top Products */}
+          {/* Row 3: Category Revenue & Profit + Top Products */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
             {/* Category Revenue & Profit horizontal bar */}
-            <div className="bg-white rounded-xl border border-ash-100 p-6">
+            <div className="glass rounded-2xl border border-ash-200/70 shadow-glass p-4 sm:p-6 animate-fade-up">
               <h2 className="text-base font-semibold text-ash-800 mb-4">Revenue & Profit by Category</h2>
               {categories.length === 0 ? (
                 <div className="flex items-center justify-center h-48 text-ash-500 text-sm">No data</div>
               ) : (
                 <ResponsiveContainer width="100%" height={220}>
-                  <BarChart data={categories} layout="vertical" margin={{ top: 4, right: 8, left: 60, bottom: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
-                    <XAxis type="number" tick={{ fontSize: 10 }} tickFormatter={(v) => `${(v/1000).toFixed(0)}k`} />
-                    <YAxis dataKey="category" type="category" tick={{ fontSize: 10 }} width={55} />
-                    <Tooltip formatter={(v, name) => [`Rs. ${(v as number ?? 0).toLocaleString()}`, name === 'profit' ? 'Profit' : 'Revenue']} />
-                    <Legend wrapperStyle={{ fontSize: 11 }} />
-                    <Bar dataKey="revenue" name="Revenue" fill="#3b82f6" radius={[0, 4, 4, 0]} />
-                    <Bar dataKey="profit" name="Profit" fill="#10b981" radius={[0, 4, 4, 0]} />
+                  <BarChart data={categories} layout="vertical" margin={{ top: 4, right: 12, left: 0, bottom: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" horizontal={false} />
+                    <XAxis type="number" tick={AXIS_TICK} tickFormatter={fmtAxis} axisLine={false} tickLine={false} />
+                    <YAxis dataKey="category" type="category" tick={AXIS_TICK} width={70} axisLine={false} tickLine={false} />
+                    <Tooltip
+                      contentStyle={TOOLTIP_STYLE}
+                      itemStyle={{ color: 'var(--chart-axis)' }}
+                      formatter={(v, name) => [`Rs. ${(v as number ?? 0).toLocaleString()}`, name === 'profit' ? 'Profit' : 'Revenue']}
+                    />
+                    <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 12, color: 'var(--chart-axis)' }} />
+                    <Bar dataKey="revenue" name="Revenue" fill="#2fa36b" radius={[0, 6, 6, 0]} animationDuration={900} />
+                    <Bar dataKey="profit" name="Profit" fill="#2bb3c0" radius={[0, 6, 6, 0]} animationDuration={900} />
                   </BarChart>
                 </ResponsiveContainer>
               )}
             </div>
 
             {/* Top Selling Products */}
-            <div className="bg-white rounded-xl border border-ash-100 p-6">
+            <div className="glass rounded-2xl border border-ash-200/70 shadow-glass p-4 sm:p-6 animate-fade-up">
               <div className="flex items-center justify-between mb-4">
                 <div className="flex items-center gap-2">
                   <Package className="w-4 h-4 text-ash-600" />
@@ -317,7 +362,7 @@ export default function SalesDashboardPage() {
                 <select
                   value={topPeriod}
                   onChange={e => setTopPeriod(e.target.value as 'today' | 'week' | 'month')}
-                  className="text-xs border border-ash-200 rounded-lg px-2 py-1 text-ash-600 focus:outline-none focus:ring-2 focus:ring-brand-300"
+                  className="rounded-lg border border-ash-200 bg-surface/70 px-2.5 py-1.5 text-xs font-medium text-ash-700 transition focus:outline-none focus:ring-2 focus:ring-brand-400"
                 >
                   {PERIOD_OPTIONS.map(o => (
                     <option key={o.value} value={o.value}>{o.label}</option>
@@ -339,7 +384,7 @@ export default function SalesDashboardPage() {
                         </div>
                         <div className="h-1.5 bg-ash-100 rounded-full overflow-hidden">
                           <div
-                            className="h-full rounded-full"
+                            className="bar-grow h-full rounded-full"
                             style={{ width: `${pct}%`, backgroundColor: COLORS[i % COLORS.length] }}
                           />
                         </div>
@@ -352,7 +397,7 @@ export default function SalesDashboardPage() {
           </div>
 
           {/* Recent Transactions with payment method filter */}
-          <div className="bg-white rounded-xl border border-ash-100 p-6">
+          <div className="glass rounded-2xl border border-ash-200/70 shadow-glass p-4 sm:p-6 animate-fade-up">
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-base font-semibold text-ash-800">Recent Transactions</h2>
               <div className="flex gap-1">

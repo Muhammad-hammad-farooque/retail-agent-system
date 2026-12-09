@@ -131,7 +131,7 @@ export default function ProductTable({ products, loading, onUpdated }: Props) {
                         step="0.01"
                         value={editCost}
                         onChange={(e) => setEditCost(e.target.value)}
-                        className="w-24 px-2 py-1 text-right text-xs border border-brand-300 rounded focus:outline-none focus:ring-1 focus:ring-brand-500"
+                        className="w-24 px-2 py-1 text-right text-xs bg-surface text-ash-900 border border-brand-300 rounded focus:outline-none focus:ring-1 focus:ring-brand-500"
                         aria-label="Cost Price"
                       />
                     ) : (
@@ -146,7 +146,7 @@ export default function ProductTable({ products, loading, onUpdated }: Props) {
                         step="0.01"
                         value={editPrice}
                         onChange={(e) => setEditPrice(e.target.value)}
-                        className="w-24 px-2 py-1 text-right text-xs border border-brand-300 rounded focus:outline-none focus:ring-1 focus:ring-brand-500"
+                        className="w-24 px-2 py-1 text-right text-xs bg-surface text-ash-900 border border-brand-300 rounded focus:outline-none focus:ring-1 focus:ring-brand-500"
                         aria-label="Selling Price"
                       />
                     ) : (
