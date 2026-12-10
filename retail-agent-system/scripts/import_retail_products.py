@@ -44,16 +44,16 @@ CATEGORY_MAP = {
     "sports": "Sports",
 }
 
-# Realistic wholesale cost-to-retail ratios per category (all strictly < 1.0)
+# Standard 15% retail profit margin across all categories (cost_price = 85% of selling price)
 COST_RATIO_BY_CATEGORY = {
-    "Groceries": 0.78,
-    "Personal Care": 0.75,
-    "Electronics": 0.72,
-    "Beauty": 0.68,
-    "Home & Kitchen": 0.65,
-    "Sports": 0.65,
-    "Books": 0.62,
-    "Clothing": 0.58,
+    "Groceries": 0.85,
+    "Personal Care": 0.85,
+    "Electronics": 0.85,
+    "Beauty": 0.85,
+    "Home & Kitchen": 0.85,
+    "Sports": 0.85,
+    "Books": 0.85,
+    "Clothing": 0.85,
 }
 
 SUPPLIER_META = {
