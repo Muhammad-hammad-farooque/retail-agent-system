@@ -108,9 +108,9 @@ export default function ProductTable({ products, loading, onUpdated }: Props) {
               const isEditing = editingId === p.id;
               const marginPct = p.price > 0 ? ((p.price - p.cost_price) / p.price) * 100 : 0;
               const marginClass =
-                marginPct >= 25
+                marginPct >= 15
                   ? 'bg-emerald-50 text-emerald-700'
-                  : marginPct >= 15
+                  : marginPct >= 10
                     ? 'bg-amber-50 text-amber-700'
                     : 'bg-red-50 text-red-700';
 
